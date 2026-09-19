@@ -13,7 +13,18 @@ IMAGE_NAME="techfunways/notepad"
 RELEASE_DIR="release/v${VERSION}"
 BUILDER_NAME="${BUILDER_NAME:-notepad-multiarch}"
 
-[ ! -d "${RELEASE_DIR}/${APP_NAME}-${VERSION}-linux-amd64" ] && echo "❌ 请先运行 ./scripts/build-all.sh" && exit 1
+# build-all.sh 压缩后即清理中间目录；Docker 构建需要 linux 平台目录，
+# 缺失时从对应的 tar.gz 解包，用完在脚本末尾清理
+DOCKER_TMP_DIRS=()
+for arch in amd64 arm64; do
+    DIR_NAME="${APP_NAME}-${VERSION}-linux-${arch}"
+    if [ ! -d "${RELEASE_DIR}/${DIR_NAME}" ]; then
+        TAR_FILE="${RELEASE_DIR}/${DIR_NAME}.tar.gz"
+        [ ! -f "${TAR_FILE}" ] && echo "❌ 缺少 ${TAR_FILE}，请先运行 ./scripts/build-all.sh" && exit 1
+        tar -xzf "${TAR_FILE}" -C "${RELEASE_DIR}"
+        DOCKER_TMP_DIRS+=("${RELEASE_DIR}/${DIR_NAME}")
+    fi
+done
 
 echo "============================================"
 echo "  Docker 多平台镜像构建 v${VERSION}"
@@ -83,6 +94,11 @@ docker buildx build \
 
 rm -f Dockerfile
 cd "${PROJECT_DIR}"
+
+# 清理解包出来的临时平台目录，发行目录只留最终产物
+for tmp_dir in "${DOCKER_TMP_DIRS[@]}"; do
+    rm -rf "${tmp_dir}"
+done
 
 # 重新切回 default builder（避免影响后续 docker build）
 docker buildx use default 2>/dev/null || true
