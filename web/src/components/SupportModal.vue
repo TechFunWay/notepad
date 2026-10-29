@@ -1,11 +1,12 @@
 <template>
-  <!-- 主弹窗：赞赏说明 + 收款码 -->
+  <!-- 主弹窗：精简为一屏展示（mobile-ui 规范 2026-10-01） -->
   <el-dialog
     :model-value="support.show"
-    width="400px"
+    width="320px"
     align-center
     append-to-body
     :close-on-click-modal="true"
+    class="support-dialog"
     @update:model-value="onMainShowChange"
   >
     <template #header>
@@ -17,12 +18,7 @@
 
     <div class="support-body">
       <p class="support-text">
-        这个应用免费、无广告，数据完全保存在你自己的设备上。
-      </p>
-      <p class="support-text">
-        如果它帮到了你，欢迎请作者喝杯咖啡——<strong>金额随意，1 元也是心意</strong>。
-        <br />
-        <span class="support-sub">不赞赏也完全没有问题，<strong>不支付不影响任何功能</strong>。</span>
+        应用免费无广告、数据保存在本机。若对你有帮助，欢迎赞赏——<strong>金额随意，1 元也是心意</strong>。
       </p>
 
       <div class="support-qr-wrap">
@@ -42,8 +38,8 @@
 
     <template #footer>
       <div class="support-actions">
-        <el-button :disabled="support.sending" @click="support.dismiss()">暂不支持</el-button>
-        <el-button type="primary" :disabled="support.sending" :loading="support.sending" @click="openAmount">
+        <el-button size="small" :disabled="support.sending" @click="support.dismiss()">暂不支持</el-button>
+        <el-button size="small" type="primary" :disabled="support.sending" :loading="support.sending" @click="openAmount">
           ❤ {{ support.sending ? '发送中…' : '已支持' }}
         </el-button>
       </div>
@@ -54,13 +50,13 @@
   <el-dialog
     v-model="amountDialog"
     title="填写赞赏金额"
-    width="340px"
+    width="300px"
     align-center
     append-to-body
     :close-on-click-modal="!support.sending"
   >
     <div class="support-amount-body">
-      <p class="support-amount-sub">金额随意，1 元也是心意；仅用于接收端统计，不做支付核验</p>
+      <p class="support-amount-sub">仅用于统计，不做支付核验</p>
       <div class="support-presets">
         <el-button
           v-for="p in presets"
@@ -83,16 +79,17 @@
           :controls="false"
           placeholder="金额（元）"
           class="support-input"
+          size="small"
           @update:model-value="onCustomInput"
         />
       </div>
-      <p v-if="amount === 0" class="support-zero">未填写金额将以 0 元上报</p>
+      <p v-if="amount === 0" class="support-zero">未填写将以 0 元上报</p>
       <p v-if="support.errorText" class="support-error">{{ support.errorText }}</p>
     </div>
     <template #footer>
       <div class="support-actions">
-        <el-button :disabled="support.sending" @click="closeAmount">返回</el-button>
-        <el-button type="primary" :disabled="support.sending" :loading="support.sending" @click="confirmAmount">
+        <el-button size="small" :disabled="support.sending" @click="closeAmount">返回</el-button>
+        <el-button size="small" type="primary" :disabled="support.sending" :loading="support.sending" @click="confirmAmount">
           {{ support.sending ? '发送中…' : '确定' }}
         </el-button>
       </div>
@@ -164,19 +161,19 @@ function confirmAmount() {
 }
 
 .support-emoji {
-  width: 54px;
-  height: 54px;
-  margin: 0 auto 10px;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 6px;
   display: grid;
   place-items: center;
-  font-size: 26px;
-  border-radius: 16px;
+  font-size: 22px;
+  border-radius: 12px;
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(249, 115, 22, 0.18));
 }
 
 .support-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--text-primary, #1f2937);
 }
@@ -186,46 +183,41 @@ function confirmAmount() {
 }
 
 .support-text {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   color: var(--text-secondary, #6b7280);
-  font-size: 13.5px;
-  line-height: 1.7;
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 
 .support-text strong {
   color: var(--text-primary, #1f2937);
 }
 
-.support-sub {
-  font-size: 12px;
-}
-
 .support-qr-wrap {
-  margin: 14px 0 4px;
+  margin: 8px 0 2px;
 }
 
 .support-qr {
   display: block;
   margin: 0 auto;
-  width: 190px;
+  width: 150px;
   height: auto;
-  max-height: 32vh;
   object-fit: contain;
   padding: 4px;
   background: #fff;
   border: 1px solid var(--border-light, #e5e7eb);
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 .support-qr-tip {
   display: block;
-  margin-top: 8px;
+  margin-top: 6px;
   color: var(--text-muted, #9ca3af);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .support-error {
-  margin-top: 10px;
+  margin-top: 8px;
   color: var(--el-color-danger, #ef4444);
   font-size: 12px;
 }
@@ -233,7 +225,7 @@ function confirmAmount() {
 .support-actions {
   display: flex;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .support-amount-body {
@@ -243,37 +235,51 @@ function confirmAmount() {
 .support-amount-sub {
   margin: 0;
   color: var(--text-muted, #9ca3af);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .support-presets {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .support-custom-row {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .support-custom-label {
   color: var(--text-secondary, #6b7280);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .support-input {
-  width: 120px;
+  width: 110px;
 }
 
 .support-zero {
-  margin-top: 8px;
+  margin-top: 6px;
   color: var(--el-color-warning, #f59e0b);
-  font-size: 12px;
+  font-size: 11px;
+}
+</style>
+
+<style>
+/* 收窄对话框默认上下 padding，配合一屏展示 */
+.support-dialog .el-dialog__header {
+  padding: 16px 16px 0;
+  margin-right: 0;
+}
+.support-dialog .el-dialog__body {
+  padding: 10px 16px;
+}
+.support-dialog .el-dialog__footer {
+  padding: 0 16px 14px;
 }
 </style>

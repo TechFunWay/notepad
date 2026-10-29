@@ -49,6 +49,7 @@ data/
 # Go
 server/notepad
 server/notepad-server
+server/notepad-server-demo
 server/data
 
 # Docker

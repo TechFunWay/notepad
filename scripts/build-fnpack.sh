@@ -54,12 +54,15 @@ build_fnpack() {
     find "$package_dir" -name '.DS_Store' -delete
 
     (cd "$package_dir" && fnpack build)
-    mv "$package_dir/${APP_NAME}.fpk" "$RELEASE_DIR/${APP_NAME}-v${VERSION#v}-${label}.fpk"
-    echo "✅ ${APP_NAME}-v${VERSION#v}-${label}.fpk"
+    # 命名对齐家族规范：包名_v版本_架构.fpk（架构标 x86，不写 amd64）
+    local pkg_arch="$arch"
+    [ "$arch" = "amd64" ] && pkg_arch="x86"
+    mv "$package_dir/${APP_NAME}.fpk" "$RELEASE_DIR/${APP_NAME}_v${VERSION#v}_${pkg_arch}.fpk"
+    echo "✅ ${APP_NAME}_v${VERSION#v}_${pkg_arch}.fpk"
 }
 
 build_fnpack arm64 arm fnos-arm64
-build_fnpack amd64 x86 fnos-amd64
+build_fnpack amd64 x86 fnos-x86
 
 echo "✅ 飞牛安装包已输出到 ${RELEASE_DIR}/"
 ls -lh "$RELEASE_DIR"/*.fpk
