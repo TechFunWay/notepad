@@ -1,5 +1,5 @@
 appname               = techfunway-notepad
-version               = 1.4.1
+version               = 1.5.0
 display_name          = 记事本
 platform              = x86
 source                = thirdparty
@@ -11,11 +11,11 @@ desktop_uidir         = ui
 desktop_applaunchname = techfunway-notepad.Application
 desc                  = 一款轻量、精美的多用户记事本应用，支持富文本编辑、标签分类管理、暗色模式、数据隔离，适合家庭或团队私有化部署
 changelog             = """
-1.4.1 更新
+1.5.0 更新
 
 【修复】
-- 飞牛安装包架构标识统一为 x86，与应用中心和其他应用叫法一致
+- 飞牛安装包架构标识统一为 x86，文件名规范为「包名_版本_架构」，下载后一眼看出适用架构
 
 【改进】
-- 说明文档补充下载与安装入口，各平台安装包与镜像获取更方便
+- 说明文档补充下载与安装入口，GitHub / Gitee 发行版、Docker 镜像与飞牛安装包的获取方式一目了然
 """
