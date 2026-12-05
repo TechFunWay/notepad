@@ -25,6 +25,12 @@ var upgrades = []upgrade{
 	{"1.2.5", nil},
 	{"1.2.6", nil},
 	{"1.3.0", nil},
+	{"1.5.9", upgrade_v1_5_9},
+}
+
+func upgrade_v1_5_9(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
+	return err
 }
 
 func upgrade_v1_2_1(tx *sql.Tx) error {

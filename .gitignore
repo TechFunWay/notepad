@@ -56,8 +56,10 @@ server/data
 .docker/
 
 # Playwright MCP (browser automation artifacts)
+.playwright-mcp/
 
 # AI 辅助工具生成的本地过程文件
+.omo/
 design-system/
 
 # Logs
@@ -69,3 +71,10 @@ tmp/*
 !tmp/.gitkeep
 
 # AI 工具本地目录
+.claude/*
+!.claude/skills/
+.zcode/
+.mimocode/
+
+# 安装包属于发版产物，走 GitHub Release 附件，不进仓库
+*.fpk

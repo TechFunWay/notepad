@@ -294,7 +294,30 @@ textarea:focus-visible {
 
 @media (max-width: 768px) {
   .el-button {
-    min-height: 44px;
+    min-height: 36px;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+
+  .el-button.is-text,
+  .el-button.is-link {
+    min-height: 32px;
+    padding-inline: 8px;
+  }
+
+  .note-actions .el-button,
+  .tag-manager-actions .el-button,
+  .bar-delete-btn,
+  .reader-delete-action {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .el-input__wrapper,
+  .el-select__wrapper,
+  .el-textarea__inner {
+    min-height: 38px;
+    font-size: 16px;
   }
 
   .el-dialog {

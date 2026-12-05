@@ -14,6 +14,12 @@ func Init(secret string) {
 	jwtSecret = []byte(secret)
 }
 
+// TokenValiditySeconds 返回登录令牌有效期（秒），供会话 Cookie 的 MaxAge 复用，
+// 保证 Cookie 与 JWT 同时过期。
+func TokenValiditySeconds() int {
+	return int(tokenValidity.Seconds())
+}
+
 type Claims struct {
 	UserID   int64  `json:"user_id"`
 	Username string `json:"username"`

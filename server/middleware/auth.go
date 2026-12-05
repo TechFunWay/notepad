@@ -69,6 +69,12 @@ func extractToken(c *gin.Context) string {
 		return strings.TrimPrefix(authHeader, "Bearer ")
 	}
 
+	// 飞牛 App 的 WebView 可能不保存或不发送 HttpOnly Cookie；网关域前端
+	// 同时把 JWT 放进自定义头，作为 Cookie 的兜底通道。
+	if token := c.GetHeader("X-App-Token"); token != "" {
+		return token
+	}
+
 	if cookie, err := c.Cookie("token"); err == nil {
 		return cookie
 	}

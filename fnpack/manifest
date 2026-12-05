@@ -1,5 +1,5 @@
 appname               = techfunway-notepad
-version               = 1.5.0
+version               = 1.6.0
 display_name          = 记事本
 platform              = x86
 source                = thirdparty
@@ -11,11 +11,25 @@ desktop_uidir         = ui
 desktop_applaunchname = techfunway-notepad.Application
 desc                  = 一款轻量、精美的多用户记事本应用，支持富文本编辑、标签分类管理、暗色模式、数据隔离，适合家庭或团队私有化部署
 changelog             = """
-1.5.0 更新
+v1.6.0 更新
 
 【修复】
-- 飞牛安装包架构标识统一为 x86，文件名规范为「包名_版本_架构」，下载后一眼看出适用架构
+- 修复飞牛 App 登录后加载失败、跳回登录页
+- 修复自动保存旧请求清除新修改的竞态
+- 修复手机编辑区过小、列表按钮点击穿透
 
 【改进】
-- 说明文档补充下载与安装入口，GitHub / Gitee 发行版、Docker 镜像与飞牛安装包的获取方式一目了然
+- 飞牛登录改用 Cookie 与 X-App-Token 双通道
+- Docker 补齐 CA 证书与时区，飞牛包支持签名
+- 发行包系统名统一 macos，补充零基础安装教程
+
+【优化】
+- 写作页与笔记页点击行为统一，自动保存更稳定
+- 登录窗口垂直居中，详情页顶部与手机横幅全面紧凑
+- 列表编辑删除按钮独立响应，删除确认中文化
+
+【新增】
+- 笔记单篇与批量导出，支持 Markdown、TXT、JSON
+- 笔记置顶、PWA 与手机编辑专注模式
+- 个人偏好可配置点击笔记后直接编辑或先预览
 """

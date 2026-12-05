@@ -8,9 +8,21 @@
 
     <div class="notes-sidebar" :class="{ 'sidebar-open': isMobile && sidebarOpen }">
       <div class="sidebar-header">
-        <el-button type="primary" class="create-btn" :icon="Plus" @click="createNewNote">
-          <span>新建笔记</span>
-        </el-button>
+        <div class="sidebar-actions">
+          <el-button type="primary" class="create-btn" :icon="Plus" @click="createNewNote">
+            <span>新建笔记</span>
+          </el-button>
+          <el-dropdown @command="exportAll">
+            <el-button class="sidebar-export-btn" :icon="Download">导出</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="md">全部导出 Markdown</el-dropdown-item>
+                <el-dropdown-item command="txt">全部导出 TXT</el-dropdown-item>
+                <el-dropdown-item command="json">全部导出 JSON</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
       </div>
       <div class="sidebar-search">
         <div class="search-box">
@@ -52,11 +64,12 @@
           role="button"
           tabindex="0"
           :aria-label="`打开笔记：${note.title || '无标题'}`"
-          @click="selectNote(note)"
-          @keyup.enter="selectNote(note)"
+          @click="openNoteCard(note)"
+          @keyup.enter="openNoteCard(note)"
         >
           <div class="note-item-header">
             <div class="note-item-title">{{ note.title || '无标题' }}</div>
+            <el-icon v-if="note.pinned" class="note-pin-mark"><Top /></el-icon>
             <div class="note-item-dot"></div>
           </div>
           <div class="note-item-preview">{{ stripHtml(note.content) }}</div>
@@ -68,6 +81,7 @@
             <div v-if="note.tags" class="note-item-tags">
               <span v-for="t in splitTags(note.tags).slice(0, 2)" :key="t" class="mini-tag">{{ t }}</span>
             </div>
+            <NoteExportMenu :note-id="note.id" button-class="note-export-btn" />
           </div>
         </div>
         <div v-if="notes.length === 0 && !loading" class="empty-list">
@@ -82,16 +96,18 @@
 
     <div class="notes-editor">
       <template v-if="currentNote">
-        <div v-if="isMobile" class="editor-mobile-top">
-          <el-button class="back-btn" :icon="ArrowLeft" text @click="backToList">
-            <span>返回</span>
-          </el-button>
-        </div>
-
         <!-- View Mode -->
         <div v-if="!editMode" class="note-view">
           <div class="view-header">
             <div class="view-title-row">
+              <el-button
+                v-if="isMobile"
+                class="mobile-back-btn"
+                :icon="ArrowLeft"
+                text
+                aria-label="返回笔记列表"
+                @click="backToList"
+              />
               <el-button
                 v-if="!isMobile"
                 class="back-to-list-btn"
@@ -102,6 +118,25 @@
                 <span>笔记列表</span>
               </el-button>
               <h1 class="view-title">{{ currentNote.title || '无标题' }}</h1>
+              <el-button
+                class="view-pin-btn"
+                :icon="Top"
+                text
+                :aria-label="currentNote.pinned ? '取消置顶' : '置顶笔记'"
+                @click="togglePin(currentNote)"
+              >
+                <span v-if="!isMobile">{{ currentNote.pinned ? '取消置顶' : '置顶' }}</span>
+              </el-button>
+              <el-dropdown @command="exportCurrentNote">
+                <el-button class="view-export-btn" :icon="Download" text>导出</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="md">导出 Markdown</el-dropdown-item>
+                    <el-dropdown-item command="txt">导出 TXT</el-dropdown-item>
+                    <el-dropdown-item command="json">导出 JSON</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
               <el-button
                 v-if="!isMobile"
                 class="view-edit-btn"
@@ -136,6 +171,18 @@
           </div>
           <div class="view-content" v-html="readerContent"></div>
           <div class="view-footer">
+            <el-dropdown @command="exportCurrentNote">
+              <el-button class="reader-export-action" :icon="Download">
+                导出
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="md">导出 Markdown</el-dropdown-item>
+                  <el-dropdown-item command="txt">导出 TXT</el-dropdown-item>
+                  <el-dropdown-item command="json">导出 JSON</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-button
               class="reader-edit-action"
               type="primary"
@@ -159,8 +206,16 @@
         </div>
 
         <!-- Edit Mode -->
-        <div v-if="editMode" class="editor-edit-area">
+        <div v-if="editMode" class="editor-edit-area" :class="{ 'focus-mode': focusMode }">
           <div class="editor-header">
+            <el-button
+              v-if="isMobile"
+              class="mobile-back-btn"
+              :icon="ArrowLeft"
+              text
+              aria-label="返回笔记列表"
+              @click="backToList"
+            />
             <el-button
               v-if="!isMobile"
               class="back-to-list-btn"
@@ -176,6 +231,16 @@
               class="title-input"
               @input="markDirty"
             />
+            <el-dropdown @command="exportFromEdit">
+              <el-button class="editor-export-btn" :icon="Download" text>导出</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="md">导出 Markdown</el-dropdown-item>
+                  <el-dropdown-item command="txt">导出 TXT</el-dropdown-item>
+                  <el-dropdown-item command="json">导出 JSON</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <span class="save-status" :class="{ dirty: isDirty }">
               {{ saving ? '保存中…' : isDirty ? '待保存' : '已保存' }}
             </span>
@@ -232,6 +297,9 @@
           <div class="editor-bottom-bar">
             <span class="bar-word-count">{{ wordCount }} 字</span>
             <div class="bar-actions">
+              <el-button class="bar-btn bar-focus-btn" :icon="FullScreen" @click="focusMode = !focusMode">
+                <span>{{ focusMode ? '退出专注' : '专注' }}</span>
+              </el-button>
               <el-button class="bar-btn" :icon="View" @click="exitEditMode">预览</el-button>
               <el-button
                 type="primary"
@@ -304,11 +372,23 @@
                 <span class="section-kicker">RECENT</span>
                 <h2>最近笔记</h2>
               </div>
-              <el-button text class="more-link" @click="loadAllNotes">
-                <span>查看全部</span>
-                <el-icon><ArrowRight /></el-icon>
-              </el-button>
-            </div>
+                <el-button text class="more-link" @click="loadAllNotes">
+                  <span>查看全部</span>
+                  <el-icon><ArrowRight /></el-icon>
+                </el-button>
+                <el-dropdown @command="exportAll">
+                  <el-button text class="more-link" :icon="Download">
+                    <span>导出</span>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="md">全部导出 Markdown</el-dropdown-item>
+                      <el-dropdown-item command="txt">全部导出 TXT</el-dropdown-item>
+                      <el-dropdown-item command="json">全部导出 JSON</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
             <div class="recent-notes-list">
               <div
                 v-for="note in recentNotes"
@@ -316,8 +396,8 @@
                 class="recent-note-item"
                 role="button"
                 tabindex="0"
-                @click="selectNote(note)"
-                @keyup.enter="selectNote(note)"
+                @click="openNoteCard(note)"
+                @keyup.enter="openNoteCard(note)"
               >
                 <div class="recent-note-head">
                   <span class="recent-note-index">{{ String(note.id).slice(-2).padStart(2, '0') }}</span>
@@ -326,6 +406,16 @@
                 <div class="recent-note-preview">{{ stripHtml(note.content) }}</div>
                 <div class="recent-note-footer">
                   <div class="recent-note-time">{{ formatDate(note.updated_at) }}</div>
+                  <NoteExportMenu :note-id="note.id" :icon-only="isMobile" button-class="note-export-btn" />
+                  <el-button
+                    class="recent-note-pin-btn"
+                    size="small"
+                    :icon="Top"
+                    :aria-label="note.pinned ? '取消置顶' : '置顶笔记'"
+                    @click.stop="togglePin(note)"
+                  >
+                    <span v-if="!isMobile">{{ note.pinned ? '取消置顶' : '置顶' }}</span>
+                  </el-button>
                   <el-button
                     class="recent-note-edit-btn"
                     size="small"
@@ -347,7 +437,7 @@
 
     <!-- 移动端浮动新建按钮 -->
     <button v-if="isMobile && !currentNote" class="mobile-fab" type="button" aria-label="新建笔记" @click="createNewNote">
-      <el-icon :size="24"><Plus /></el-icon>
+      <el-icon :size="20"><Plus /></el-icon>
     </button>
 
     <el-drawer
@@ -423,23 +513,30 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
-import { Plus, Check, Delete, Document, EditPen, ArrowLeft, FolderOpened, Notebook, Clock, Search, Tickets, Close, Calendar, Edit, View } from '@element-plus/icons-vue'
+import { Plus, Check, Delete, Document, EditPen, ArrowLeft, FolderOpened, Notebook, Clock, Search, Tickets, Close, Calendar, Edit, View, Top, Download, FullScreen } from '@element-plus/icons-vue'
 import {
   getNotes,
   createNote,
   updateNote,
   deleteNote,
   getNote,
+  setNotePinned,
+  exportNote,
+  exportAllNotes,
   getTags,
   renameTag as renameTagApi,
   deleteTag as deleteTagApi
 } from '@/api/note'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import TiptapEditor from '@/components/TiptapEditor.vue'
+import NoteExportMenu from '@/components/NoteExportMenu.vue'
+import { usePreferencesStore } from '@/stores/preferences'
 import { toRuntimeUploadHtml } from '@/utils/upload'
+import { downloadBlob, filenameFromDisposition } from '@/utils/download'
 
 const router = useRouter()
 const route = useRoute()
+const preferences = usePreferencesStore()
 
 const notes = ref([])
 const currentNote = ref(null)
@@ -456,6 +553,7 @@ const tagStats = ref([])
 const activeTag = ref('')
 const tagDraft = ref('')
 const tagManagerOpen = ref(false)
+const focusMode = ref(false)
 
 const readerContent = computed(() =>
   toRuntimeUploadHtml(currentNote.value?.content || '')
@@ -488,7 +586,8 @@ const dashboardDate = computed(() =>
 )
 let searchTimer = null
 let autoSaveTimer = null
-const AUTO_SAVE_DELAY = 3000
+let editRevision = 0
+const AUTO_SAVE_DELAY = 1500
 
 // 最近笔记（最多显示5个）
 const recentNotes = ref([])
@@ -532,9 +631,12 @@ onBeforeRouteLeave((to, from, next) => {
 
 onMounted(async () => {
   checkMobile()
+  updateVisualViewport()
   window.addEventListener('resize', checkMobile)
   window.addEventListener('keydown', handleKeydown)
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.visualViewport?.addEventListener('resize', updateVisualViewport)
+  window.visualViewport?.addEventListener('scroll', updateVisualViewport)
   await loadNotes()
   await loadTags()
   await openNoteFromQuery()
@@ -544,6 +646,8 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkMobile)
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.visualViewport?.removeEventListener('resize', updateVisualViewport)
+  window.visualViewport?.removeEventListener('scroll', updateVisualViewport)
   clearTimeout(autoSaveTimer)
 })
 
@@ -558,6 +662,13 @@ watch(() => route.query.note_id, async (newId) => {
 
 function checkMobile() {
   isMobile.value = window.innerWidth <= 768
+}
+
+function updateVisualViewport() {
+  const viewport = window.visualViewport
+  if (!viewport) return
+  const height = viewport.height < window.innerHeight ? viewport.height : window.innerHeight
+  document.documentElement.style.setProperty('--visual-viewport-height', `${Math.round(height)}px`)
 }
 
 async function loadNotes() {
@@ -688,15 +799,11 @@ async function selectNote(note) {
   // If there are unsaved changes, save them silently first
   if (isDirty.value && currentNote.value) {
     clearTimeout(autoSaveTimer)
-    const prevNote = currentNote.value
-    try {
-      const tags = currentTagInput.value.join(', ')
-      await updateNote(prevNote.id, {
-        title: prevNote.title,
-        content: prevNote.content,
-        tags
-      })
-    } catch (e) {/* ignore save errors on switch */}
+    const saved = await saveNote(false)
+    if (!saved) {
+      ElMessage.error('保存失败，已取消切换')
+      return
+    }
   }
   currentNote.value = { ...note }
   currentTagInput.value = note.tags ? note.tags.split(',').map(t => t.trim()).filter(Boolean) : []
@@ -706,6 +813,60 @@ async function selectNote(note) {
   router.replace({ path: '/', query: { note_id: note.id } })
   if (isMobile.value) {
     sidebarOpen.value = false
+  }
+  return true
+}
+
+function openNoteCard(note) {
+  if (preferences.directEditOnOpen) {
+    quickEditNote(note)
+  } else {
+    selectNote(note)
+  }
+}
+
+async function togglePin(note) {
+  if (!note?.id) return
+  try {
+    const { data } = await setNotePinned(note.id, !note.pinned)
+    note.pinned = data.pinned
+    if (currentNote.value?.id === note.id) currentNote.value.pinned = data.pinned
+    ElMessage.success(data.pinned ? '已置顶' : '已取消置顶')
+    await Promise.all([loadNotes(), loadTags()])
+  } catch {
+    ElMessage.error('置顶操作失败')
+  }
+}
+
+async function exportCurrentNote(format) {
+  if (!currentNote.value) return
+  try {
+    const { data, headers } = await exportNote(currentNote.value.id, format)
+    const ext = format === 'json' ? 'json' : format === 'txt' ? 'txt' : 'md'
+    downloadBlob(data, filenameFromDisposition(headers['content-disposition'], `note-${currentNote.value.id}.${ext}`))
+    ElMessage.success('已开始下载')
+  } catch {
+    ElMessage.error('导出失败，请重试')
+  }
+}
+
+async function exportFromEdit(format) {
+  if (isDirty.value) {
+    clearTimeout(autoSaveTimer)
+    const saved = await saveNote(false)
+    if (!saved) return
+  }
+  await exportCurrentNote(format)
+}
+
+async function exportAll(format) {
+  try {
+    const { data, headers } = await exportAllNotes(format)
+    const ext = format === 'json' ? 'json' : format === 'txt' ? 'txt' : 'md'
+    downloadBlob(data, filenameFromDisposition(headers['content-disposition'], `notepad-notes.${ext}`))
+    ElMessage.success('已开始下载')
+  } catch {
+    ElMessage.error('导出失败，请重试')
   }
 }
 
@@ -717,6 +878,7 @@ function backToList() {
 }
 
 function markDirty() {
+  editRevision += 1
   if (!isDirty.value) {
     isDirty.value = true
   }
@@ -762,7 +924,8 @@ function enterEditMode() {
 }
 
 async function quickEditNote(note) {
-  await selectNote(note)
+  const switched = await selectNote(note)
+  if (!switched) return
   editMode.value = true
   router.replace({ path: '/', query: { note_id: note.id, edit: '1' } })
   if (isMobile.value) {
@@ -773,7 +936,8 @@ async function quickEditNote(note) {
 async function exitEditMode() {
   if (isDirty.value) {
     clearTimeout(autoSaveTimer)
-    await saveNote(false)
+    const saved = await saveNote(false)
+    if (!saved) return
   }
   editMode.value = false
   if (currentNote.value) {
@@ -782,22 +946,31 @@ async function exitEditMode() {
 }
 
 async function saveNote(showToast = true) {
-  if (!currentNote.value) return
+  if (!currentNote.value) return false
+  const noteId = currentNote.value.id
+  const revision = editRevision
   saving.value = true
   try {
     const tags = currentTagInput.value.join(', ')
-    await updateNote(currentNote.value.id, {
+    await updateNote(noteId, {
       title: currentNote.value.title,
       content: currentNote.value.content,
       tags
     })
-    isDirty.value = false
-    clearTimeout(autoSaveTimer)
+    if (String(currentNote.value?.id) === String(noteId) && revision === editRevision) {
+      isDirty.value = false
+      clearTimeout(autoSaveTimer)
+    } else if (String(currentNote.value?.id) === String(noteId) && isDirty.value) {
+      clearTimeout(autoSaveTimer)
+      autoSaveTimer = setTimeout(() => saveNote(false), AUTO_SAVE_DELAY)
+    }
     if (showToast) ElMessage.success('保存成功')
     await loadNotes()
     await loadTags()
+    return true
   } catch (e) {
     if (showToast) ElMessage.error('保存失败')
+    return false
   } finally {
     saving.value = false
   }
@@ -1178,10 +1351,8 @@ html[data-theme="dark"] .clear-tag:hover {
 
 .editor-content {
   flex: 1;
-  overflow-y: auto;
-  /* 同上：避免 overflow-y 隐式触发 overflow-x: auto 产生水平滚动条 */
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .editor-empty {

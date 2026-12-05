@@ -9,7 +9,7 @@ cd "$PROJECT_DIR"
 #   techfunway-notepad-<VERSION>-{linux,macos}-{amd64,arm64}.tar.gz
 #   techfunway-notepad-<VERSION>-windows-amd64.zip（Windows 一律 zip）
 #   docker-compose.yml（镜像 tag 钉死为当前版本）/ docker-compose.latest.yml
-#   CHANGELOG.md / screenshots/ + screenshots-<VERSION>.zip
+#   CHANGELOG.md / screenshots/（仅本机保留，不打 zip、不上传）
 # 飞牛 .fpk 与 Docker 镜像由 build-fnpack.sh、build-docker.sh 补齐。
 
 VERSION=$(cat VERSION)
@@ -30,7 +30,7 @@ mkdir -p "${RELEASE_DIR}"
 
 echo ""
 echo "📦 编译前端..."
-cd web && npm install && npm run build && cd ..
+cd web && npm ci --silent && npm run build && cd ..
 
 compile() {
     GOOS=$1
@@ -108,18 +108,13 @@ cd "$PROJECT_DIR"
 # 更新日志、截图、compose 文件随发行目录分发，版本目录自包含
 [ -f CHANGELOG.md ] && cp CHANGELOG.md "${RELEASE_DIR}/CHANGELOG.md"
 
-SCREENSHOT_SRC="docs/images/v${VERSION}"
-# 当前版本没有专属截图目录时，退回最新的版本截图目录（界面未变时沿用）
-if [ ! -d "${SCREENSHOT_SRC}" ]; then
-    SCREENSHOT_SRC=$(ls -d docs/images/v* 2>/dev/null | sort -V | tail -1 || true)
-fi
+SCREENSHOT_SRC="docs/screenshots"
 if [ -n "${SCREENSHOT_SRC}" ] && [ -d "${SCREENSHOT_SRC}" ]; then
     rm -rf "${RELEASE_DIR}/screenshots"
     mkdir -p "${RELEASE_DIR}/screenshots"
     cp "${SCREENSHOT_SRC}"/*.png "${RELEASE_DIR}/screenshots/"
     find "${RELEASE_DIR}/screenshots" -name '.DS_Store' -delete 2>/dev/null || true
-    (cd "${RELEASE_DIR}" && zip -qr "screenshots-v${VERSION}.zip" screenshots)
-    echo "📸 已打包截图 screenshots-v${VERSION}.zip"
+    echo "📸 已复制本机截图 screenshots/"
 fi
 
 # 版本文件中的镜像 tag 钉死为当前版本，latest 文件原样分发；
@@ -130,3 +125,9 @@ cp docker-compose.yaml "${RELEASE_DIR}/docker-compose.latest.yml"
 echo ""
 echo "✅ 完成!"
 ls -lh "${RELEASE_DIR}"/ | awk 'NR>1 {print "  " $NF " (" $5 ")"}'
+
+# 目录说明：告诉用户每个文件是什么、哪个能装飞牛（2026-12-02 实测有用户
+# 把 docker-multiarch.oci.tar 当飞牛安装包导入，报「格式错误」）。
+if [ -f "${PROJECT_DIR}/scripts/RELEASE-README.txt" ]; then
+  cp "${PROJECT_DIR}/scripts/RELEASE-README.txt" "${RELEASE_DIR}/"
+fi

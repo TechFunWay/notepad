@@ -83,3 +83,37 @@ func TestRequireAuthFallsBackToGatewayIdentity(t *testing.T) {
 		t.Fatalf("unbound gateway identity must be rejected, got %d", w.Code)
 	}
 }
+
+func TestRequireAuthAcceptsAppTokenHeader(t *testing.T) {
+	setupAuthTest(t)
+	identity := fnos.Identity{UserID: 3002, Username: "webview-user"}
+	if _, _, err := fnos.Bind(identity, "register", "webview", "pw"); err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := fnos.Login(identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newAuthRouter()
+
+	// 飞牛 App WebView 不发送应用 Cookie 时，前端改用 X-App-Token。
+	req := httptest.NewRequest("GET", "/me", nil)
+	req.Header.Set("X-App-Token", token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("X-App-Token must authenticate, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// 无效自定义头必须快速失败，不能退回网关身份把用户按回别的账号。
+	req = httptest.NewRequest("GET", "/me", nil)
+	req = req.WithContext(fnos.GatewayContext(req.Context()))
+	req.Header.Set("X-Trim-Userid", "3002")
+	req.Header.Set("X-Trim-Username", "webview-user")
+	req.Header.Set("X-App-Token", "invalid")
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != 401 {
+		t.Fatalf("invalid X-App-Token must not fall back to gateway identity, got %d", w.Code)
+	}
+}

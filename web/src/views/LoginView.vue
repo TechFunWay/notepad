@@ -1,5 +1,5 @@
 <template>
-  <div class="login-container">
+  <div class="login-container" :class="{ 'gateway-mode': gatewayMode }">
     <div class="login-bg"></div>
     <div class="login-wrapper">
       <div class="login-card">
@@ -146,6 +146,7 @@ import { useConfigStore } from '@/stores/config'
 import { md5 } from '@/utils/crypto'
 import { openFnOSAuthPopup } from '@/utils/fnosAuthPopup'
 import FnOSConfirmDialog from '@/components/FnOSConfirmDialog.vue'
+import { onFnOSGateway } from '@/utils/gateway'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -156,6 +157,7 @@ const rememberMe = ref(false)
 const fnosEnabled = import.meta.env.VITE_FNOS_APP === 'true'
 const fnosConfirmVisible = ref(false)
 const fnosConfirmUsername = ref('')
+const gatewayMode = onFnOSGateway()
 
 const form = reactive({
   username: '',
@@ -254,11 +256,13 @@ async function switchFnOSAccount() {
 <style scoped>
 .login-container {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
 }
 
@@ -290,6 +294,7 @@ async function switchFnOSAccount() {
 .login-wrapper {
   position: relative;
   z-index: 1;
+  margin: auto;
   padding: 20px;
   width: 100%;
   max-width: 1100px;
@@ -466,7 +471,7 @@ async function switchFnOSAccount() {
   padding-left: 48px !important;
   border-radius: 12px;
   box-shadow: 0 0 0 1px #e5e7eb;
-  transition: all 0.3s;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .custom-input :deep(.el-input__wrapper:hover) {
@@ -489,7 +494,7 @@ async function switchFnOSAccount() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: all 0.3s;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
   box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
 }
 
@@ -629,6 +634,26 @@ async function switchFnOSAccount() {
 
   .form-footer {
     margin-top: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .login-container {
+    align-items: safe center;
+  }
+
+  .login-bg::before {
+    animation: none;
+  }
+
+  .brand-icon,
+  .feature-icon {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .custom-input :deep(.el-input__inner) {
+    font-size: 16px;
   }
 }
 </style>

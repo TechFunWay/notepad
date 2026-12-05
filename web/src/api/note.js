@@ -20,6 +20,18 @@ export function deleteNote(id) {
   return api.delete(`/notes/${id}`)
 }
 
+export function setNotePinned(id, pinned) {
+  return api.put(`/notes/${id}/pin`, { pinned })
+}
+
+export function exportNote(id, format = 'md') {
+  return api.get(`/notes/${id}/export`, { params: { format }, responseType: 'blob' })
+}
+
+export function exportAllNotes(format = 'md') {
+  return api.get('/notes/export', { params: { format }, responseType: 'blob' })
+}
+
 export function getTags() {
   return api.get('/notes/tags')
 }

@@ -96,14 +96,19 @@
               </button>
             </h3>
           </div>
-          <div class="note-actions">
+          <div class="note-actions" @click.stop @pointerdown.stop @mousedown.stop @touchstart.stop>
             <el-button 
               text 
               :icon="Edit" 
               aria-label="编辑笔记"
-              @click.stop="openNote(note)"
+              @click.stop="openNote(note, true)"
             />
-            <el-popconfirm title="确定删除这个笔记吗？" @confirm.stop="deleteNoteItem(note)">
+            <el-popconfirm
+              title="确定删除这个笔记吗？"
+              confirm-button-text="确定"
+              cancel-button-text="取消"
+              @confirm.stop="deleteNoteItem(note)"
+            >
               <template #reference>
                 <el-button text :icon="Delete" aria-label="删除笔记" />
               </template>
@@ -161,11 +166,13 @@ import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Document, Search, Edit, Delete, Clock, Tickets } from '@element-plus/icons-vue'
 import { getNotes, createNote, deleteNote, getTags } from '@/api/note'
+import { usePreferencesStore } from '@/stores/preferences'
 import { message } from '@/utils/message'
 import { stripHtml, splitTags, formatDate } from '@/utils/note'
 
 const router = useRouter()
 const route = useRoute()
+const preferences = usePreferencesStore()
 
 const notes = ref([])
 const loading = ref(false)
@@ -271,14 +278,15 @@ async function createNewNote() {
     const title = `${yy}${mm}${dd}的笔记`
     const { data } = await createNote({ title, content: '<p></p>', tags: '' })
     message.success('创建成功')
-    router.push({ path: '/', query: { note_id: data.id } })
+    router.push({ path: '/', query: { note_id: data.id, edit: '1' } })
   } catch (e) {
     message.error('创建笔记失败')
   }
 }
 
-function openNote(note) {
-  router.push({ path: '/', query: { note_id: note.id } })
+function openNote(note, forceEdit = false) {
+  const edit = forceEdit || preferences.directEditOnOpen
+  router.push({ path: '/', query: { note_id: note.id, ...(edit ? { edit: '1' } : {}) } })
 }
 
 async function deleteNoteItem(note) {
@@ -593,6 +601,20 @@ async function deleteNoteItem(note) {
 
   .note-title {
     font-size: 14px;
+  }
+
+  .note-actions {
+    gap: 2px;
+    opacity: 1;
+  }
+
+  .note-actions :deep(.el-button) {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    margin: 0;
+    padding: 0;
   }
 
   .note-preview {

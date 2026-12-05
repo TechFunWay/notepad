@@ -1,6 +1,7 @@
 package model
 
 import (
+	"database/sql"
 	"errors"
 	"sort"
 	"strings"
@@ -15,6 +16,7 @@ type Note struct {
 	Title     string    `json:"title"`
 	Content   string    `json:"content"`
 	Tags      string    `json:"tags"`
+	Pinned    bool      `json:"pinned"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -53,9 +55,9 @@ func CreateNote(userID int64, title, content, tags string) (*Note, error) {
 func GetNote(id, userID int64) (*Note, error) {
 	note := &Note{}
 	err := database.DB.QueryRow(
-		"SELECT id, user_id, title, content, tags, created_at, updated_at FROM notes WHERE id = ? AND user_id = ?",
+		"SELECT id, user_id, title, content, tags, pinned, created_at, updated_at FROM notes WHERE id = ? AND user_id = ?",
 		id, userID,
-	).Scan(&note.ID, &note.UserID, &note.Title, &note.Content, &note.Tags, &note.CreatedAt, &note.UpdatedAt)
+	).Scan(&note.ID, &note.UserID, &note.Title, &note.Content, &note.Tags, &note.Pinned, &note.CreatedAt, &note.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -96,17 +98,17 @@ func ListNotes(userID int64, page, pageSize int, search, tag, sortBy string) (*N
 
 	queryArgs := append([]interface{}{}, args...)
 
-	orderClause := "ORDER BY updated_at DESC"
+	orderClause := "ORDER BY pinned DESC, updated_at DESC"
 	if sortBy == "title" {
-		orderClause = "ORDER BY title ASC"
+		orderClause = "ORDER BY pinned DESC, title ASC"
 	} else if sortBy == "created_at" {
-		orderClause = "ORDER BY created_at DESC"
+		orderClause = "ORDER BY pinned DESC, created_at DESC"
 	}
 
 	queryArgs = append(queryArgs, pageSize, offset)
 
 	rows, err := database.DB.Query(
-		"SELECT id, user_id, title, content, tags, created_at, updated_at FROM notes "+conditions+" "+orderClause+" LIMIT ? OFFSET ?",
+		"SELECT id, user_id, title, content, tags, pinned, created_at, updated_at FROM notes "+conditions+" "+orderClause+" LIMIT ? OFFSET ?",
 		queryArgs...,
 	)
 	if err != nil {
@@ -117,7 +119,7 @@ func ListNotes(userID int64, page, pageSize int, search, tag, sortBy string) (*N
 	var notes []Note
 	for rows.Next() {
 		var n Note
-		if err := rows.Scan(&n.ID, &n.UserID, &n.Title, &n.Content, &n.Tags, &n.CreatedAt, &n.UpdatedAt); err != nil {
+		if err := rows.Scan(&n.ID, &n.UserID, &n.Title, &n.Content, &n.Tags, &n.Pinned, &n.CreatedAt, &n.UpdatedAt); err != nil {
 			return nil, err
 		}
 		notes = append(notes, n)
@@ -140,6 +142,45 @@ func UpdateNote(id, userID int64, title, content, tags string) error {
 func DeleteNote(id, userID int64) error {
 	_, err := database.DB.Exec("DELETE FROM notes WHERE id = ? AND user_id = ?", id, userID)
 	return err
+}
+
+func SetNotePinned(id, userID int64, pinned bool) (*Note, error) {
+	result, err := database.DB.Exec(
+		"UPDATE notes SET pinned = ? WHERE id = ? AND user_id = ?",
+		pinned, id, userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if affected == 0 {
+		return nil, sql.ErrNoRows
+	}
+	return GetNote(id, userID)
+}
+
+func ExportNotes(userID int64) ([]Note, error) {
+	rows, err := database.DB.Query(
+		"SELECT id, user_id, title, content, tags, pinned, created_at, updated_at FROM notes WHERE user_id = ? ORDER BY pinned DESC, updated_at DESC",
+		userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	notes := []Note{}
+	for rows.Next() {
+		var n Note
+		if err := rows.Scan(&n.ID, &n.UserID, &n.Title, &n.Content, &n.Tags, &n.Pinned, &n.CreatedAt, &n.UpdatedAt); err != nil {
+			return nil, err
+		}
+		notes = append(notes, n)
+	}
+	return notes, rows.Err()
 }
 
 func GetAllTags(userID int64) ([]string, error) {

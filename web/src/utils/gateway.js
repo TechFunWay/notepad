@@ -7,8 +7,10 @@
 // 为什么关键：飞牛统一网关的接入层会把请求里的 Authorization 当成**它自己的**
 // 会话 token。应用自己的 `Bearer <jwt>` 它认不出来，于是直接返回 200 纯文本
 // "invalid token"，请求根本到不了应用——表现就是登录成功后「加载笔记失败」。
-// 所以网关域上一律不带 Authorization，登录态改由服务端用网关注入的
-// X-Trim-Userid 解析成「已绑定的应用账号」；直连端口照旧带 JWT。
+// 所以网关域上一律不带 Authorization，登录态由 X-App-Token + HttpOnly Cookie
+// 维持，未绑定飞牛账号也能用；直连端口照旧带 Authorization。
 export function onFnOSGateway() {
-  return window.__FNOS_GATEWAY__ === true
+  if (window.__FNOS_GATEWAY__ === true) return true
+  const base = import.meta.env.BASE_URL || '/'
+  return base.startsWith('/app/') && window.location.pathname.startsWith(base)
 }

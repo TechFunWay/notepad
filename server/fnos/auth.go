@@ -11,6 +11,7 @@ import (
 	"notepad/auth"
 	"notepad/database"
 	"notepad/model"
+	"notepad/session"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
@@ -193,6 +194,9 @@ func RegisterRoutes(group *gin.RouterGroup) {
 		if !ok {
 			return
 		}
+		// 飞牛一键登录的会话归网关所有：先清掉账密会话 cookie，避免残留把用户
+		// 按回原来那个应用账号。
+		session.Clear(c)
 		user, token, err := Login(identity)
 		if errors.Is(err, ErrNotBound) {
 			c.JSON(http.StatusOK, gin.H{"binding_required": true, "fnos_username": identity.Username})
@@ -209,6 +213,8 @@ func RegisterRoutes(group *gin.RouterGroup) {
 		if !ok {
 			return
 		}
+		// 绑定流程同样把会话交还给网关，先清账密会话 cookie。
+		session.Clear(c)
 		var req struct {
 			Mode     string `json:"mode"`
 			Username string `json:"username"`

@@ -130,6 +130,7 @@ function resetAmount() {
 }
 
 function openAmount() {
+  support.markSupportedIntent()
   resetAmount()
   support.errorText = ''
   amountDialog.value = true

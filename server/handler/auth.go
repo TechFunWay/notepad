@@ -7,6 +7,7 @@ import (
 	"notepad/auth"
 	"notepad/logger"
 	"notepad/model"
+	"notepad/session"
 )
 
 type registerRequest struct {
@@ -76,6 +77,8 @@ func Register(c *gin.Context) {
 
 	logger.Audit("User registered: %s (role: %s)", req.Username, role)
 	token, _ := auth.GenerateToken(user.ID, user.Username, user.Role)
+	// 网关域上 Authorization 送不进应用，注册后的会话改由 HttpOnly cookie 承载。
+	session.Set(c, token, auth.TokenValiditySeconds())
 	c.JSON(http.StatusCreated, gin.H{
 		"token": token,
 		"user":  user,
@@ -98,6 +101,9 @@ func Login(c *gin.Context) {
 
 	logger.Audit("Login success: %s from %s", req.Username, c.ClientIP())
 	token, _ := auth.GenerateToken(user.ID, user.Username, user.Role)
+	// 网关域上 Authorization 送不进应用，账密登录换来的 JWT 改由 HttpOnly cookie
+	// 承载（Path=网关前缀），后续请求据此维持会话，无需绑定飞牛 NAS 账号。
+	session.Set(c, token, auth.TokenValiditySeconds())
 	c.JSON(http.StatusOK, gin.H{
 		"token": token,
 		"user":  user,
@@ -105,6 +111,8 @@ func Login(c *gin.Context) {
 }
 
 func Logout(c *gin.Context) {
+	// 网关域上退出必须清掉应用会话 cookie，否则会被网关身份重新认回来。
+	session.Clear(c)
 	c.JSON(http.StatusOK, gin.H{"message": "已登出"})
 }
 

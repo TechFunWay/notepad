@@ -27,6 +27,15 @@
             <el-icon><QuestionFilled /></el-icon>
             <span>安全问题</span>
           </button>
+          <button
+            type="button"
+            class="menu-item"
+            :class="{ active: activeTab === 'preferences' }"
+            @click="activeTab = 'preferences'"
+          >
+            <el-icon><Setting /></el-icon>
+            <span>偏好设置</span>
+          </button>
         </div>
       </div>
 
@@ -90,7 +99,7 @@
           </el-form>
         </div>
 
-        <div v-else class="tab-panel">
+        <div v-else-if="activeTab === 'security'" class="tab-panel">
           <div class="panel-header">
             <el-icon :size="40" class="panel-icon"><QuestionFilled /></el-icon>
             <div>
@@ -146,19 +155,69 @@
             </el-button>
           </el-form>
         </div>
+
+        <div v-else class="tab-panel">
+          <div class="panel-header">
+            <el-icon :size="40" class="panel-icon"><Setting /></el-icon>
+            <div>
+              <h3>偏好设置</h3>
+              <p>控制笔记列表的点击行为</p>
+            </div>
+          </div>
+          <div class="preference-row">
+            <div>
+              <strong>点击笔记后直接编辑</strong>
+              <p>开启后，写作页和笔记页都会直接进入编辑并自动保存；关闭后先进入阅读预览。</p>
+            </div>
+            <el-switch
+              :model-value="preferences.directEditOnOpen"
+              @change="preferences.setDirectEditOnOpen"
+            />
+          </div>
+        </div>
       </div>
+    </div>
+    <div class="profile-tools">
+      <button type="button" class="profile-tool" @click="toggleTheme">
+        <el-icon><Moon v-if="!isDark" /><Sunny v-else /></el-icon>
+        <span>{{ isDark ? '亮色模式' : '暗色模式' }}</span>
+      </button>
+      <button type="button" class="profile-tool danger" @click="handleLogout">
+        <el-icon><SwitchButton /></el-icon>
+        <span>退出登录</span>
+      </button>
     </div>
   </div>
 </template>
 
 <script setup>
 import { ref, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { changePassword, updateSecurityQuestion } from '../api/auth'
 import { message } from '@/utils/message'
-import { Lock, Key, QuestionFilled, UserFilled } from '@element-plus/icons-vue'
+import { useAuthStore } from '@/stores/auth'
+import { useTheme } from '@/composables/useTheme'
+import { Lock, Key, QuestionFilled, UserFilled, Moon, Sunny, SwitchButton, Setting } from '@element-plus/icons-vue'
 import { md5 } from '@/utils/crypto'
+import { usePreferencesStore } from '@/stores/preferences'
 
 const activeTab = ref('password')
+const router = useRouter()
+const auth = useAuthStore()
+const { isDark, toggleTheme } = useTheme()
+const preferences = usePreferencesStore()
+
+async function handleLogout() {
+  const confirmed = await message.confirm('确定要退出登录吗？', {
+    title: '退出登录',
+    confirmButtonText: '退出',
+    cancelButtonText: '取消',
+    type: 'warning'
+  })
+  if (!confirmed) return
+  await auth.logout()
+  await router.replace('/login')
+}
 
 const passwordLoading = ref(false)
 const passwordForm = ref({
@@ -267,6 +326,10 @@ async function handleSecurityChange() {
 .profile-container {
   min-height: calc(100vh - 64px);
   background: var(--bg-secondary);
+}
+
+.profile-tools {
+  display: none;
 }
 
 .profile-layout {
@@ -436,6 +499,28 @@ async function handleSecurityChange() {
   margin-top: 8px;
 }
 
+.preference-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-primary);
+}
+
+.preference-row strong {
+  font-size: 14px;
+}
+
+.preference-row p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 @media (max-width: 768px) {
   .profile-container {
     padding: 0;
@@ -489,6 +574,33 @@ async function handleSecurityChange() {
     display: block;
   }
 
+  .profile-tools {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .profile-tool {
+    flex: 1;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    color: var(--text-secondary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .profile-tool.danger {
+    color: var(--danger-color);
+  }
+
   .tab-panel {
     max-width: none;
   }
@@ -508,5 +620,6 @@ async function handleSecurityChange() {
   .form-wrapper {
     gap: 14px;
   }
+
 }
 </style>

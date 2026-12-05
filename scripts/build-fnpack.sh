@@ -1,4 +1,19 @@
 #!/bin/bash
+# ---- 飞牛打包签名（统一口径，源自父仓库 fnos-signing/README.md）----
+# 有开发者证书 -> 签名打包；无证书 -> --nosign 打调试包(不能上架)；旧版 fnpack 无 cert 子命令 -> 原样构建。
+fnpack_build() {
+  if ! fnpack cert --help >/dev/null 2>&1; then
+    fnpack build
+    return
+  fi
+  if fnpack cert status 2>&1 | grep -qi 'not configured'; then
+    echo "⚠️  本机未导入飞牛开发者证书，改用 --nosign 打调试包（此包不能提交上架）" >&2
+    fnpack build --nosign
+  else
+    fnpack build
+  fi
+}
+
 
 set -euo pipefail
 
@@ -53,7 +68,7 @@ build_fnpack() {
     mv "$package_dir/manifest.tmp" "$package_dir/manifest"
     find "$package_dir" -name '.DS_Store' -delete
 
-    (cd "$package_dir" && fnpack build)
+    (cd "$package_dir" && fnpack_build)
     # 命名对齐家族规范：包名_v版本_架构.fpk（架构标 x86，不写 amd64）
     local pkg_arch="$arch"
     [ "$arch" = "amd64" ] && pkg_arch="x86"

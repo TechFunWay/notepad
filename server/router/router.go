@@ -12,6 +12,7 @@ import (
 	"notepad/fnos"
 	"notepad/handler"
 	"notepad/middleware"
+	"notepad/session"
 	"notepad/static"
 )
 
@@ -27,6 +28,9 @@ func Setup(uploadDir string, webDir string, fnOSConfig fnos.Config) *gin.Engine 
 		appPrefix = strings.TrimSuffix(fnOSConfig.Prefix, "/")
 		appGroup = r.Group(appPrefix)
 	}
+	// 让登录/注册接口知道网关前缀，据此种下应用会话 cookie（非飞牛部署为空，
+	// 不种 cookie，仍走 Authorization）。
+	session.SetGatewayPrefix(appPrefix)
 
 	// 上传文件静态服务
 	appGroup.Static("/uploads", uploadDir)
@@ -57,12 +61,15 @@ func Setup(uploadDir string, webDir string, fnOSConfig fnos.Config) *gin.Engine 
 		auth.POST("/upload", handler.Upload)
 		auth.GET("/notes", handler.ListNotes)
 		auth.POST("/notes", handler.CreateNote)
+		auth.GET("/notes/export", handler.ExportAllNotes)
 		auth.GET("/notes/tags", handler.GetAllTags)
 		auth.PUT("/notes/tags", handler.RenameTag)
 		auth.DELETE("/notes/tags", handler.DeleteTag)
 		auth.GET("/notes/:id", handler.GetNote)
 		auth.PUT("/notes/:id", handler.UpdateNote)
+		auth.PUT("/notes/:id/pin", handler.SetNotePinned)
 		auth.DELETE("/notes/:id", handler.DeleteNote)
+		auth.GET("/notes/:id/export", handler.ExportNote)
 
 		// Admin
 		admin := auth.Group("", middleware.RequireAdmin())

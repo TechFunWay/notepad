@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell" :class="{ 'immersive-mode': immersiveMode }">
+  <div class="app-shell" :class="{ 'immersive-mode': immersiveMode, 'gateway-mode': gatewayMode }">
     <a class="skip-link" href="#main-content">跳到主要内容</a>
 
     <aside class="app-sidebar" aria-label="主导航">
@@ -80,7 +80,7 @@
     </aside>
 
     <header v-if="!immersiveMode" class="mobile-header">
-      <router-link to="/notes-list" class="mobile-brand">
+      <router-link v-if="!gatewayMode" to="/notes-list" class="mobile-brand">
         <span class="brand-mark" aria-hidden="true">
           <span class="brand-letter">N</span>
         </span>
@@ -116,10 +116,12 @@
     </header>
 
     <main id="main-content" class="app-content" tabindex="-1">
-      <!-- 赞赏横幅：仅管理员可见，未支持当前版本前常驻展示（关闭不记忆，
-           刷新后再次出现，升级到新版本后也会再次出现） -->
+      <!-- 赞赏横幅：仅管理员可见；点击或关闭后本版本隐藏，升级到新版本后再次显示 -->
       <div v-if="support.bannerVisible && !support.donateSupported" class="donate-banner" role="note">
-        <span class="donate-banner-text">☕ 如果记事本对你有帮助，欢迎请作者喝杯咖啡——1 元也是心意，完全自愿。</span>
+        <span class="donate-banner-text">
+          <span class="banner-desktop">☕ 如果记事本对你有帮助，欢迎请作者喝杯咖啡——1 元也是心意，完全自愿。</span>
+          <span class="banner-mobile">☕ 好用的话，请作者喝杯咖啡</span>
+        </span>
         <span class="donate-banner-actions">
           <button type="button" class="donate-banner-link" @click="support.open()">去赞赏</button>
           <button type="button" class="donate-banner-close" title="关闭" aria-label="关闭赞赏横幅" @click="support.dismissBanner()">×</button>
@@ -181,12 +183,14 @@ import { message } from '@/utils/message'
 import api from '@/api/request'
 import { useSupportStore } from '@/stores/support'
 import SupportModal from '@/components/SupportModal.vue'
+import { onFnOSGateway } from '@/utils/gateway'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const { isDark, toggleTheme } = useTheme()
 const support = useSupportStore()
+const gatewayMode = computed(() => onFnOSGateway())
 
 const user = computed(() => auth.user)
 const userInitial = computed(() => user.value?.username?.charAt(0)?.toUpperCase() || 'U')
@@ -497,7 +501,7 @@ watch(
   padding: 20px;
 }
 
-/* 赞赏横幅：未支持当前版本前常驻展示，关闭不记忆 */
+/* 赞赏横幅：当前版本关闭或已支持后隐藏，升级后重新出现 */
 .donate-banner {
   display: flex;
   align-items: center;
@@ -514,6 +518,10 @@ watch(
 
 .donate-banner-text {
   min-width: 0;
+}
+
+.banner-mobile {
+  display: none;
 }
 
 .donate-banner-actions {

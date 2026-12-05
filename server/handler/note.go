@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"database/sql"
 	"net/http"
 	"strconv"
 
@@ -116,6 +117,34 @@ func DeleteNote(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "删除成功"})
+}
+
+type setPinnedRequest struct {
+	Pinned bool `json:"pinned"`
+}
+
+func SetNotePinned(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的笔记ID"})
+		return
+	}
+	var req setPinnedRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的置顶状态"})
+		return
+	}
+	note, err := model.SetNotePinned(id, userID.(int64), req.Pinned)
+	if err == sql.ErrNoRows {
+		c.JSON(http.StatusNotFound, gin.H{"error": "笔记不存在"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新置顶状态失败"})
+		return
+	}
+	c.JSON(http.StatusOK, note)
 }
 
 func GetAllTags(c *gin.Context) {
