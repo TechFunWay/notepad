@@ -175,6 +175,14 @@ func Setup(uploadDir string, webDir string, fnOSConfig fnos.Config) *gin.Engine 
 					reqPath = "/"
 				}
 			}
+			if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") {
+				c.Status(http.StatusNotFound)
+				return
+			}
+			if !fnOSConfig.Enabled && (reqPath == "/app" || strings.HasPrefix(reqPath, "/app/")) {
+				c.Status(http.StatusNotFound)
+				return
+			}
 			serveFile := func(filePath string) {
 				original := c.Request.URL.Path
 				c.Request.URL.Path = filePath
@@ -186,11 +194,6 @@ func Setup(uploadDir string, webDir string, fnOSConfig fnos.Config) *gin.Engine 
 				serveFile(reqPath)
 				return
 			}
-			if strings.HasPrefix(reqPath, "/api") {
-				c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
-				return
-			}
-
 			// 入口 HTML 一律走 serveIndex 注入网关标志，且禁止缓存，确保升级
 			// 后浏览器总能拿到最新的资源引用与正确的网关标志
 			if reqPath == "/" || reqPath == "/index.html" {

@@ -197,7 +197,7 @@ const userInitial = computed(() => user.value?.username?.charAt(0)?.toUpperCase(
 const version = ref('1.0.0')
 
 const mainNav = [
-  { to: '/', label: '写作工作台', shortLabel: '写作', icon: EditPen, exact: true },
+  { to: '/workspace', label: '写作工作台', shortLabel: '写作', icon: EditPen, exact: true },
   { to: '/notes-list', label: '全部笔记', shortLabel: '笔记', icon: Collection },
   { to: '/profile', label: '个人设置', shortLabel: '我的', icon: User }
 ]
@@ -227,7 +227,7 @@ function isActive(item) {
   return item.exact ? route.path === item.to : route.path.startsWith(item.to)
 }
 
-const immersiveMode = computed(() => route.path === '/' && Boolean(route.query.note_id))
+const immersiveMode = computed(() => route.path === '/workspace' && Boolean(route.query.note_id))
 
 async function fetchVersion() {
   try {

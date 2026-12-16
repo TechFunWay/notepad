@@ -20,7 +20,25 @@ type User struct {
 	UpdatedAt          time.Time `json:"updated_at"`
 }
 
+// CreateUser 保留旧单组问题调用方式；新注册请使用 CreateUserWithQuestions。
 func CreateUser(username, password, securityQuestion, securityAnswer, role string) (*User, error) {
+	var questions []SecurityQuestionInput
+	if strings.TrimSpace(securityQuestion) != "" && strings.TrimSpace(securityAnswer) != "" {
+		questions = []SecurityQuestionInput{{Question: securityQuestion, Answer: securityAnswer}}
+	}
+	return createUser(username, password, questions, role)
+}
+
+// CreateUserWithQuestions 创建账号并写入三组安全问题（事务内）。
+func CreateUserWithQuestions(username, password string, questions []SecurityQuestionInput, role string) (*User, error) {
+	normalized, err := NormalizeSecurityQuestions(questions)
+	if err != nil {
+		return nil, err
+	}
+	return createUser(username, password, normalized, role)
+}
+
+func createUser(username, password string, questions []SecurityQuestionInput, role string) (*User, error) {
 	// 检查是否已有用户，如果没有则默认设为管理员
 	hasUsers := false
 	database.DB.QueryRow("SELECT COUNT(*) > 0 FROM users").Scan(&hasUsers)
@@ -33,29 +51,39 @@ func CreateUser(username, password, securityQuestion, securityAnswer, role strin
 		return nil, err
 	}
 
-	var answerHash string
-	if securityAnswer != "" {
-		normalized := strings.ToLower(strings.TrimSpace(securityAnswer))
-		hash, err := bcrypt.GenerateFromPassword([]byte(normalized), bcrypt.DefaultCost)
-		if err != nil {
-			return nil, err
-		}
-		answerHash = string(hash)
+	tx, err := database.DB.Begin()
+	if err != nil {
+		return nil, err
 	}
-
-	result, err := database.DB.Exec(
-		"INSERT INTO users (username, password_hash, security_question, security_answer_hash, role) VALUES (?, ?, ?, ?, ?)",
-		username, string(passwordHash), securityQuestion, answerHash, role,
+	defer tx.Rollback()
+	result, err := tx.Exec(
+		"INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+		username, string(passwordHash), role,
 	)
 	if err != nil {
 		return nil, err
 	}
-
 	id, _ := result.LastInsertId()
+
+	var firstQuestion string
+	if len(questions) > 0 {
+		firstQuestion, firstAnswerHash, err := InsertSecurityQuestionsTx(tx, id, questions)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec("UPDATE users SET security_question = ?, security_answer_hash = ? WHERE id = ?",
+			firstQuestion, firstAnswerHash, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
 	return &User{
 		ID:               id,
 		Username:         username,
-		SecurityQuestion: securityQuestion,
+		SecurityQuestion: firstQuestion,
 		Role:             role,
 		CreatedAt:        time.Now(),
 		UpdatedAt:        time.Now(),
@@ -172,35 +200,6 @@ func CountUsers() (int, error) {
 	var count int
 	err := database.DB.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)
 	return count, err
-}
-
-func VerifySecurityAnswer(username, answer string) (bool, error) {
-	user, err := GetUserByUsername(username)
-	if err != nil {
-		return false, fmt.Errorf("用户不存在")
-	}
-
-	if user.SecurityAnswerHash == "" {
-		return false, fmt.Errorf("未设置安全问题")
-	}
-
-	normalized := strings.ToLower(strings.TrimSpace(answer))
-	err = bcrypt.CompareHashAndPassword([]byte(user.SecurityAnswerHash), []byte(normalized))
-	return err == nil, nil
-}
-
-func UpdateSecurityQuestion(id int64, question, answer string) error {
-	var answerHash string
-	if answer != "" {
-		normalized := strings.ToLower(strings.TrimSpace(answer))
-		hash, err := bcrypt.GenerateFromPassword([]byte(normalized), bcrypt.DefaultCost)
-		if err != nil {
-			return err
-		}
-		answerHash = string(hash)
-	}
-	_, err := database.DB.Exec("UPDATE users SET security_question = ?, security_answer_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", question, answerHash, id)
-	return err
 }
 
 func GetAdminUser() (*User, error) {

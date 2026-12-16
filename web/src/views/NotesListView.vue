@@ -10,6 +10,16 @@
           </h1>
         </div>
         <span class="notes-count">共 {{ total }} 条笔记</span>
+        <el-dropdown @command="exportAll">
+          <el-button class="list-export-btn" :icon="Download" text>导出</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="md">导出全部 Markdown</el-dropdown-item>
+              <el-dropdown-item command="txt">导出全部 TXT</el-dropdown-item>
+              <el-dropdown-item command="json">导出全部 JSON</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
       <div class="header-right">
         <el-button type="primary" class="create-btn" :icon="Plus" @click="createNewNote">
@@ -164,11 +174,12 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Plus, Document, Search, Edit, Delete, Clock, Tickets } from '@element-plus/icons-vue'
-import { getNotes, createNote, deleteNote, getTags } from '@/api/note'
+import { Plus, Document, Search, Edit, Delete, Clock, Download } from '@element-plus/icons-vue'
+import { getNotes, createNote, deleteNote, getTags, exportAllNotes } from '@/api/note'
 import { usePreferencesStore } from '@/stores/preferences'
 import { message } from '@/utils/message'
 import { stripHtml, splitTags, formatDate } from '@/utils/note'
+import { downloadBlob, filenameFromDisposition } from '@/utils/download'
 
 const router = useRouter()
 const route = useRoute()
@@ -278,7 +289,7 @@ async function createNewNote() {
     const title = `${yy}${mm}${dd}的笔记`
     const { data } = await createNote({ title, content: '<p></p>', tags: '' })
     message.success('创建成功')
-    router.push({ path: '/', query: { note_id: data.id, edit: '1' } })
+    router.push({ path: '/workspace', query: { note_id: data.id, edit: '1' } })
   } catch (e) {
     message.error('创建笔记失败')
   }
@@ -286,7 +297,18 @@ async function createNewNote() {
 
 function openNote(note, forceEdit = false) {
   const edit = forceEdit || preferences.directEditOnOpen
-  router.push({ path: '/', query: { note_id: note.id, ...(edit ? { edit: '1' } : {}) } })
+  router.push({ path: '/workspace', query: { note_id: note.id, ...(edit ? { edit: '1' } : {}) } })
+}
+
+async function exportAll(format) {
+  try {
+    const { data, headers } = await exportAllNotes(format)
+    const ext = format === 'json' ? 'json' : format === 'txt' ? 'txt' : 'md'
+    downloadBlob(data, filenameFromDisposition(headers['content-disposition'], `notepad-notes.${ext}`))
+    message.success('已开始下载')
+  } catch {
+    message.error('导出失败，请重试')
+  }
 }
 
 async function deleteNoteItem(note) {
@@ -342,6 +364,14 @@ async function deleteNoteItem(note) {
   padding: 4px 12px;
   background: #f3f4f6;
   border-radius: 12px;
+}
+
+.list-export-btn {
+  height: 32px;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .create-btn {
@@ -567,6 +597,12 @@ async function deleteNoteItem(note) {
   .create-btn {
     width: 100%;
     justify-content: center;
+  }
+
+  .list-export-btn {
+    height: 30px;
+    padding: 2px 4px;
+    font-size: 12px;
   }
 
   .notes-list-toolbar {

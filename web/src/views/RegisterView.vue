@@ -95,37 +95,38 @@
                 />
               </div>
             </el-form-item>
-            <el-form-item v-if="!isFnOSBinding || fnosMode === 'register'">
-              <label class="auth-label" for="register-question">安全问题</label>
-              <div class="input-wrapper">
-                <el-icon class="input-icon"><QuestionFilled /></el-icon>
-                <el-input 
-                  id="register-question"
-                  v-model="form.security_question" 
-                  placeholder="安全问题（用于找回密码）" 
-                  aria-label="安全问题"
-                  size="large"
-                  class="custom-input"
-                  @keyup.enter="focusSecurityAnswer"
-                />
+            <el-form-item v-if="!isFnOSBinding || fnosMode === 'register'" class="security-question-item">
+              <div class="security-question-head">
+                <span class="auth-label">安全问题</span>
+                <span class="security-question-hint">三组问题答案，全部答对才能找回密码</span>
               </div>
-            </el-form-item>
-            <el-form-item v-if="!isFnOSBinding || fnosMode === 'register'">
-              <label class="auth-label" for="register-answer">安全答案</label>
-              <div class="input-wrapper">
-                <el-icon class="input-icon"><Key /></el-icon>
-                <el-input 
-                  id="register-answer"
-                  v-model="form.security_answer" 
-                  type="password" 
-                  placeholder="安全答案" 
-                  aria-label="安全答案"
-                  autocomplete="off"
-                  size="large"
-                  show-password
-                  class="custom-input"
-                  @keyup.enter="handleRegister"
-                />
+              <div class="security-question-groups">
+                <div v-for="(item, index) in form.security_questions" :key="index" class="security-question-group">
+                  <div class="security-question-title">第 {{ index + 1 }} 组</div>
+                  <div class="security-question-inputs">
+                    <el-input
+                      :id="`register-question-${index + 1}`"
+                      v-model="item.question"
+                      placeholder="安全问题"
+                      :aria-label="`第 ${index + 1} 组安全问题`"
+                      size="large"
+                      class="custom-input security-q-input"
+                      @keyup.enter="focusField(`register-answer-${index + 1}`)"
+                    />
+                    <el-input
+                      :id="`register-answer-${index + 1}`"
+                      v-model="item.answer"
+                      type="password"
+                      placeholder="安全答案"
+                      :aria-label="`第 ${index + 1} 组安全答案`"
+                      autocomplete="off"
+                      size="large"
+                      show-password
+                      class="custom-input security-q-input"
+                      @keyup.enter="handleSecurityAnswerEnter(index)"
+                    />
+                  </div>
+                </div>
               </div>
             </el-form-item>
             <el-form-item>
@@ -186,6 +187,7 @@ import { useAuthStore } from '@/stores/auth'
 import { md5 } from '@/utils/crypto'
 import { markSetupComplete } from '@/utils/setupStatus'
 import { openFnOSAuthPopup } from '@/utils/fnosAuthPopup'
+import { buildSecurityQuestionPayload, emptySecurityQuestions, validateSecurityQuestionForm } from '@/utils/securityQuestions'
 import FnOSConfirmDialog from '@/components/FnOSConfirmDialog.vue'
 
 const route = useRoute()
@@ -206,8 +208,7 @@ const form = reactive({
   username: '',
   password: '',
   password_confirm: '',
-  security_question: '',
-  security_answer: ''
+  security_questions: emptySecurityQuestions()
 })
 
 async function focusPassword() {
@@ -237,12 +238,16 @@ async function focusSecurityQuestion() {
   }
 }
 
-async function focusSecurityAnswer() {
+async function focusField(id) {
   await nextTick()
-  const inputs = document.querySelectorAll('.custom-input')
-  if (inputs[4]) {
-    const input = inputs[4].querySelector('input')
-    input?.focus()
+  document.getElementById(id)?.focus()
+}
+
+async function handleSecurityAnswerEnter(index) {
+  if (index < form.security_questions.length - 1) {
+    await focusField(`register-question-${index + 2}`)
+  } else {
+    await handleRegister()
   }
 }
 
@@ -255,10 +260,19 @@ async function handleRegister() {
     message.warning('两次输入的密码不一致')
     return
   }
+  const needsSecurityQuestions = !isFnOSBinding.value || fnosMode.value === 'register'
+  if (needsSecurityQuestions) {
+    const validation = validateSecurityQuestionForm(form.security_questions)
+    if (validation) {
+      message.warning(validation)
+      return
+    }
+  }
+  const securityQuestions = needsSecurityQuestions ? buildSecurityQuestionPayload(form.security_questions) : []
   loading.value = true
   try {
     if (isFnOSBinding.value) {
-      await auth.bindFnOS(fnosMode.value, form.username, md5(form.password))
+      await auth.bindFnOS(fnosMode.value, form.username, md5(form.password), securityQuestions)
       if (isSetup.value) markSetupComplete()
       message.success(isSetup.value ? '管理员设置成功' : '飞牛 NAS 账号绑定成功')
       router.push('/')
@@ -267,8 +281,7 @@ async function handleRegister() {
     await auth.register({
       username: form.username,
       password: md5(form.password),
-      security_question: form.security_question,
-      security_answer: md5(form.security_answer)
+      security_questions: securityQuestions
     })
     if (isSetup.value) markSetupComplete()
     message.success(isSetup.value ? '管理员设置成功' : '注册成功')
@@ -646,7 +659,62 @@ if (isFnOSBinding.value) {
   text-decoration: underline;
 }
 
+.security-question-item {
+  margin-bottom: 18px;
+}
+
+.security-question-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.security-question-hint {
+  color: #6b7280;
+  font-size: 11px;
+}
+
+.security-question-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.security-question-group {
+  padding: 8px 10px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #f9fafb;
+}
+
+.security-question-title {
+  margin-bottom: 5px;
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.security-question-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.security-q-input {
+  width: 100%;
+}
+
+.security-q-input :deep(.el-input__wrapper) {
+  padding-left: 12px !important;
+}
+
 @media (max-width: 968px) {
+  .security-question-inputs {
+    grid-template-columns: 1fr;
+  }
+
   .register-left {
     display: none;
   }

@@ -50,8 +50,8 @@ export const useAuthStore = defineStore('auth', () => {
     return data
   }
 
-  async function bindFnOS(mode, username = '', password = '') {
-    const { data } = await api.post('/auth/fnos/bind', { mode, username, password })
+  async function bindFnOS(mode, username = '', password = '', securityQuestions = []) {
+    const { data } = await api.post('/auth/fnos/bind', { mode, username, password, security_questions: securityQuestions })
     setAuth(data.token, data.user)
     return data
   }

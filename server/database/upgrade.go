@@ -26,6 +26,31 @@ var upgrades = []upgrade{
 	{"1.2.6", nil},
 	{"1.3.0", nil},
 	{"1.5.9", upgrade_v1_5_9},
+	{"1.6.3", upgrade_v1_6_3},
+}
+
+// upgrade_v1_6_3 把原来的单组安全问题扩展为三组。旧数据中第一组仍保留在
+// users.security_question / security_answer_hash，这里原样迁到 position=1；
+// 第二、三组留给用户在个人设置中补全。
+func upgrade_v1_6_3(tx *sql.Tx) error {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS user_security_questions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		position INTEGER NOT NULL,
+		question TEXT NOT NULL DEFAULT '',
+		answer_hash TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(user_id, position),
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	)`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`INSERT OR IGNORE INTO user_security_questions (user_id, position, question, answer_hash)
+		SELECT id, 1, TRIM(COALESCE(security_question, '')), security_answer_hash
+		FROM users
+		WHERE TRIM(COALESCE(security_question, '')) <> '' AND COALESCE(security_answer_hash, '') <> ''`)
+	return err
 }
 
 func upgrade_v1_5_9(tx *sql.Tx) error {

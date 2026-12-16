@@ -11,10 +11,9 @@ import (
 )
 
 type registerRequest struct {
-	Username         string `json:"username" binding:"required,min=3,max=50"`
-	Password         string `json:"password" binding:"required,min=6"`
-	SecurityQuestion string `json:"security_question"`
-	SecurityAnswer   string `json:"security_answer"`
+	Username          string                        `json:"username" binding:"required,min=3,max=50"`
+	Password          string                        `json:"password" binding:"required,min=6"`
+	SecurityQuestions []model.SecurityQuestionInput `json:"security_questions"`
 }
 
 type loginRequest struct {
@@ -28,14 +27,14 @@ type changePasswordRequest struct {
 }
 
 type updateSecurityQuestionRequest struct {
-	SecurityQuestion string `json:"security_question"`
-	SecurityAnswer   string `json:"security_answer"`
+	SecurityQuestions []model.SecurityQuestionInput `json:"security_questions"`
 }
 
 type forgotPasswordRequest struct {
-	Username       string `json:"username" binding:"required"`
-	SecurityAnswer string `json:"security_answer" binding:"required"`
-	NewPassword    string `json:"new_password" binding:"required,min=6"`
+	Username        string   `json:"username" binding:"required"`
+	SecurityAnswers []string `json:"security_answers"`
+	SecurityAnswer  string   `json:"security_answer"`
+	NewPassword     string   `json:"new_password" binding:"required,min=6"`
 }
 
 func GetSetupStatus(c *gin.Context) {
@@ -69,7 +68,13 @@ func Register(c *gin.Context) {
 		role = "admin"
 	}
 
-	user, err := model.CreateUser(req.Username, req.Password, req.SecurityQuestion, req.SecurityAnswer, role)
+	normalizedQuestions, err := model.NormalizeSecurityQuestions(req.SecurityQuestions)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	user, err := model.CreateUserWithQuestions(req.Username, req.Password, normalizedQuestions, role)
 	if err != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "用户名已存在"})
 		return
@@ -129,12 +134,54 @@ func GetSecurityQuestion(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"security_question": user.SecurityQuestion})
+	questions, err := model.GetSecurityQuestions(user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取安全问题失败"})
+		return
+	}
+	names := make([]string, 0, len(questions))
+	for _, question := range questions {
+		names = append(names, question.Question)
+	}
+	payload := gin.H{
+		"security_questions": names,
+		"security_question":  "",
+	}
+	if len(names) > 0 {
+		payload["security_question"] = names[0]
+	}
+	c.JSON(http.StatusOK, payload)
 }
 
 type verifyAnswerRequest struct {
-	Username       string `json:"username" binding:"required"`
-	SecurityAnswer string `json:"security_answer" binding:"required"`
+	Username        string   `json:"username" binding:"required"`
+	SecurityAnswers []string `json:"security_answers"`
+	SecurityAnswer  string   `json:"security_answer"`
+}
+
+func requestedSecurityAnswers(answers []string, legacyAnswer string) []string {
+	if len(answers) > 0 {
+		return answers
+	}
+	if legacyAnswer != "" {
+		return []string{legacyAnswer}
+	}
+	return nil
+}
+
+func verifySecurityAnswers(username string, answers []string) (bool, string) {
+	user, err := model.GetUserByUsername(username)
+	if err != nil {
+		return false, "用户不存在"
+	}
+	valid, err := model.VerifySecurityAnswers(user.ID, answers)
+	if err != nil {
+		return false, err.Error()
+	}
+	if !valid {
+		return false, "安全答案错误"
+	}
+	return true, ""
 }
 
 func VerifyAnswer(c *gin.Context) {
@@ -144,13 +191,9 @@ func VerifyAnswer(c *gin.Context) {
 		return
 	}
 
-	valid, err := model.VerifySecurityAnswer(req.Username, req.SecurityAnswer)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
+	valid, message := verifySecurityAnswers(req.Username, requestedSecurityAnswers(req.SecurityAnswers, req.SecurityAnswer))
 	if !valid {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "安全答案错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": message})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "验证成功"})
@@ -163,14 +206,10 @@ func ForgotPassword(c *gin.Context) {
 		return
 	}
 
-	// Verify security answer first
-	valid, err := model.VerifySecurityAnswer(req.Username, req.SecurityAnswer)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
+	// 验证用户已设置的全部安全问题。
+	valid, message := verifySecurityAnswers(req.Username, requestedSecurityAnswers(req.SecurityAnswers, req.SecurityAnswer))
 	if !valid {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "安全答案错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": message})
 		return
 	}
 
@@ -216,14 +255,18 @@ func UpdateSecurityQuestion(c *gin.Context) {
 		return
 	}
 
+	if _, err := model.NormalizeSecurityQuestions(req.SecurityQuestions); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	userID, _ := c.Get("userID")
 	username, _ := c.Get("username")
-
-	if err := model.UpdateSecurityQuestion(userID.(int64), req.SecurityQuestion, req.SecurityAnswer); err != nil {
+	if err := model.ReplaceSecurityQuestions(userID.(int64), req.SecurityQuestions); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "安全问题修改失败"})
 		return
 	}
 
-	logger.Audit("Security question updated: %s", username)
+	logger.Audit("Security questions updated: %s", username)
 	c.JSON(http.StatusOK, gin.H{"message": "安全问题修改成功"})
 }

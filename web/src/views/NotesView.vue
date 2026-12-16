@@ -12,16 +12,6 @@
           <el-button type="primary" class="create-btn" :icon="Plus" @click="createNewNote">
             <span>新建笔记</span>
           </el-button>
-          <el-dropdown @command="exportAll">
-            <el-button class="sidebar-export-btn" :icon="Download">导出</el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="md">全部导出 Markdown</el-dropdown-item>
-                <el-dropdown-item command="txt">全部导出 TXT</el-dropdown-item>
-                <el-dropdown-item command="json">全部导出 JSON</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
         </div>
       </div>
       <div class="sidebar-search">
@@ -81,7 +71,6 @@
             <div v-if="note.tags" class="note-item-tags">
               <span v-for="t in splitTags(note.tags).slice(0, 2)" :key="t" class="mini-tag">{{ t }}</span>
             </div>
-            <NoteExportMenu :note-id="note.id" button-class="note-export-btn" />
           </div>
         </div>
         <div v-if="notes.length === 0 && !loading" class="empty-list">
@@ -171,18 +160,6 @@
           </div>
           <div class="view-content" v-html="readerContent"></div>
           <div class="view-footer">
-            <el-dropdown @command="exportCurrentNote">
-              <el-button class="reader-export-action" :icon="Download">
-                导出
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="md">导出 Markdown</el-dropdown-item>
-                  <el-dropdown-item command="txt">导出 TXT</el-dropdown-item>
-                  <el-dropdown-item command="json">导出 JSON</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
             <el-button
               class="reader-edit-action"
               type="primary"
@@ -376,18 +353,6 @@
                   <span>查看全部</span>
                   <el-icon><ArrowRight /></el-icon>
                 </el-button>
-                <el-dropdown @command="exportAll">
-                  <el-button text class="more-link" :icon="Download">
-                    <span>导出</span>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="md">全部导出 Markdown</el-dropdown-item>
-                      <el-dropdown-item command="txt">全部导出 TXT</el-dropdown-item>
-                      <el-dropdown-item command="json">全部导出 JSON</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
               </div>
             <div class="recent-notes-list">
               <div
@@ -406,7 +371,6 @@
                 <div class="recent-note-preview">{{ stripHtml(note.content) }}</div>
                 <div class="recent-note-footer">
                   <div class="recent-note-time">{{ formatDate(note.updated_at) }}</div>
-                  <NoteExportMenu :note-id="note.id" :icon-only="isMobile" button-class="note-export-btn" />
                   <el-button
                     class="recent-note-pin-btn"
                     size="small"
@@ -522,14 +486,12 @@ import {
   getNote,
   setNotePinned,
   exportNote,
-  exportAllNotes,
   getTags,
   renameTag as renameTagApi,
   deleteTag as deleteTagApi
 } from '@/api/note'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import TiptapEditor from '@/components/TiptapEditor.vue'
-import NoteExportMenu from '@/components/NoteExportMenu.vue'
 import { usePreferencesStore } from '@/stores/preferences'
 import { toRuntimeUploadHtml } from '@/utils/upload'
 import { downloadBlob, filenameFromDisposition } from '@/utils/download'
@@ -652,7 +614,18 @@ onUnmounted(() => {
 })
 
 watch(() => route.query.note_id, async (newId) => {
-  if (!newId) return
+  if (!newId) {
+    // 从详情返回 /workspace 时清空当前笔记，回到写作工作台。
+    if (route.path === '/workspace') {
+      currentNote.value = null
+      currentTagInput.value = []
+      editMode.value = false
+      tagDraft.value = ''
+      focusMode.value = false
+      isDirty.value = false
+    }
+    return
+  }
   if (String(currentNote.value?.id) === String(newId)) return
   await nextTick()
   await loadNotes()
@@ -789,7 +762,7 @@ async function createNewNote() {
     isDirty.value = false
     editMode.value = true
     sidebarOpen.value = false
-    router.replace({ path: '/', query: { note_id: data.id, edit: '1' } })
+    router.replace({ path: '/workspace', query: { note_id: data.id, edit: '1' } })
   } catch (e) {
     ElMessage.error('创建笔记失败')
   }
@@ -810,7 +783,7 @@ async function selectNote(note) {
   tagDraft.value = ''
   isDirty.value = false
   editMode.value = false
-  router.replace({ path: '/', query: { note_id: note.id } })
+  router.replace({ path: '/workspace', query: { note_id: note.id } })
   if (isMobile.value) {
     sidebarOpen.value = false
   }
@@ -857,17 +830,6 @@ async function exportFromEdit(format) {
     if (!saved) return
   }
   await exportCurrentNote(format)
-}
-
-async function exportAll(format) {
-  try {
-    const { data, headers } = await exportAllNotes(format)
-    const ext = format === 'json' ? 'json' : format === 'txt' ? 'txt' : 'md'
-    downloadBlob(data, filenameFromDisposition(headers['content-disposition'], `notepad-notes.${ext}`))
-    ElMessage.success('已开始下载')
-  } catch {
-    ElMessage.error('导出失败，请重试')
-  }
 }
 
 function backToList() {
@@ -919,7 +881,7 @@ function removeCurrentTag(tag) {
 function enterEditMode() {
   editMode.value = true
   if (currentNote.value) {
-    router.replace({ path: '/', query: { note_id: currentNote.value.id, edit: '1' } })
+    router.replace({ path: '/workspace', query: { note_id: currentNote.value.id, edit: '1' } })
   }
 }
 
@@ -927,7 +889,7 @@ async function quickEditNote(note) {
   const switched = await selectNote(note)
   if (!switched) return
   editMode.value = true
-  router.replace({ path: '/', query: { note_id: note.id, edit: '1' } })
+  router.replace({ path: '/workspace', query: { note_id: note.id, edit: '1' } })
   if (isMobile.value) {
     sidebarOpen.value = false
   }
@@ -941,7 +903,7 @@ async function exitEditMode() {
   }
   editMode.value = false
   if (currentNote.value) {
-    router.replace({ path: '/', query: { note_id: currentNote.value.id } })
+    router.replace({ path: '/workspace', query: { note_id: currentNote.value.id } })
   }
 }
 

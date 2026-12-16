@@ -11,12 +11,13 @@ import (
 )
 
 type Config struct {
-	Port      int
-	DataDir   string
-	WebDir    string
-	UploadDir string
-	ShareDirs string
-	JWTSecret string
+	Port          int
+	DataDir       string
+	WebDir        string
+	UploadDir     string
+	ShareDirs     string
+	JWTSecret     string
+	GatewayWebDir string
 }
 
 func (c *Config) DBPath() string {
@@ -61,6 +62,9 @@ func Load(port int, dataDir, webDir, uploadDir, shareDirs string) *Config {
 		} else {
 			cfg.WebDir = "./www"
 		}
+	}
+	if cfg.GatewayWebDir == "" {
+		cfg.GatewayWebDir = cfg.WebDir
 	}
 
 	if cfg.UploadDir == "" {

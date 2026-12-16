@@ -25,16 +25,29 @@
       </el-form>
 
       <el-form v-else-if="step === 1" :model="form" @submit.prevent>
-        <div class="security-question-display">
-          <el-icon><QuestionFilled /></el-icon>
-          <span>{{ securityQuestion }}</span>
+        <p v-if="securityQuestions.length < 3" class="security-legacy-tip">
+          该账号目前仅设置了 {{ securityQuestions.length }} 组安全问题，登录后请到「个人设置 → 安全问题」补全三组。
+        </p>
+        <div v-for="(question, index) in securityQuestions" :key="index" class="security-question-block">
+          <div class="security-question-display">
+            <span class="security-question-index">{{ index + 1 }}</span>
+            <span>{{ question }}</span>
+          </div>
+          <el-form-item>
+            <label class="auth-label" :for="`forgot-answer-${index}`">安全答案 {{ index + 1 }}</label>
+            <el-input
+              :id="`forgot-answer-${index}`"
+              v-model="securityAnswers[index]"
+              placeholder="请输入安全答案"
+              :aria-label="`第 ${index + 1} 组安全答案`"
+              autocomplete="off"
+              size="large"
+              @keyup.enter="handleAnswerEnter(index)"
+            />
+          </el-form-item>
         </div>
         <el-form-item>
-          <label class="auth-label" for="forgot-answer">安全答案</label>
-          <el-input id="forgot-answer" ref="answerInput" v-model="form.security_answer" placeholder="请输入安全答案" aria-label="安全答案" autocomplete="off" size="large" @keyup.enter="verifyAnswer" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="loading" @click="verifyAnswer" size="large" style="width: 100%">下一步</el-button>
+          <el-button type="primary" :loading="loading" @click="verifyAnswers" size="large" style="width: 100%">下一步</el-button>
         </el-form-item>
       </el-form>
 
@@ -66,17 +79,17 @@ import { getSecurityQuestion, forgotPassword } from '../api/auth'
 import api from '../api/request'
 import { message } from '@/utils/message'
 import { md5 } from '@/utils/crypto'
+import { securityQuestionsFromResponse } from '@/utils/securityQuestions'
 
 const router = useRouter()
 const loading = ref(false)
 const step = ref(0)
-const securityQuestion = ref('')
+const securityQuestions = ref([])
+const securityAnswers = ref([])
 const usernameInput = ref(null)
-const answerInput = ref(null)
 const passwordInput = ref(null)
 const form = ref({
   username: '',
-  security_answer: '',
   new_password: '',
   confirm_password: ''
 })
@@ -94,15 +107,16 @@ async function checkUsername() {
   loading.value = true
   try {
     const { data } = await getSecurityQuestion(form.value.username)
-    if (!data.security_question) {
+    const questions = securityQuestionsFromResponse(data)
+    if (questions.length === 0) {
       message.error('该用户未设置安全问题')
       return
     }
-    securityQuestion.value = data.security_question
+    securityQuestions.value = questions
+    securityAnswers.value = questions.map(() => '')
     step.value = 1
     await nextTick()
-    form.value.security_answer = ''
-    answerInput.value?.focus()
+    document.getElementById('forgot-answer-0')?.focus()
   } catch (e) {
     message.error(e.response?.data?.error || '用户不存在')
   } finally {
@@ -110,16 +124,26 @@ async function checkUsername() {
   }
 }
 
-async function verifyAnswer() {
-  if (!form.value.security_answer) {
-    message.warning('请输入安全答案')
+async function handleAnswerEnter(index) {
+  if (index < securityQuestions.value.length - 1) {
+    await nextTick()
+    document.getElementById(`forgot-answer-${index + 1}`)?.focus()
+  } else {
+    await verifyAnswers()
+  }
+}
+
+async function verifyAnswers() {
+  const missing = securityAnswers.value.findIndex(answer => !String(answer || '').trim())
+  if (missing >= 0) {
+    message.warning(`请输入第 ${missing + 1} 组安全答案`)
     return
   }
   loading.value = true
   try {
     await api.post('/auth/verify-answer', {
       username: form.value.username,
-      security_answer: md5(form.value.security_answer)
+      security_answers: securityAnswers.value.map(answer => md5(answer))
     })
     step.value = 2
     await nextTick()
@@ -154,11 +178,11 @@ async function resetPassword() {
   try {
     await forgotPassword({
       username: form.value.username,
-      security_answer: md5(form.value.security_answer),
+      security_answers: securityAnswers.value.map(answer => md5(answer)),
       new_password: md5(form.value.new_password)
     })
     message.success('密码重置成功')
-    window.location.href = '/login'
+    await router.replace('/login')
   } catch (e) {
     message.error(e.response?.data?.error || '密码重置失败')
   } finally {
@@ -224,6 +248,38 @@ async function resetPassword() {
 
 .auth-links a:hover {
   text-decoration: underline;
+}
+
+.security-question-block {
+  margin-bottom: 6px;
+}
+
+.security-question-block .security-question-display {
+  margin-bottom: 10px;
+}
+
+.security-question-index {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.security-legacy-tip {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border: 1px solid #f3c98b;
+  border-radius: 8px;
+  background: #fff8eb;
+  color: #8a5300;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 @media (max-width: 768px) {

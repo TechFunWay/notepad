@@ -27,5 +27,6 @@ func GetVersion(c *gin.Context) {
 }
 
 func Health(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	// 飞牛安装包的启动就绪探针同时检查 code=0 与 status=ok（与家族统一口径一致）。
+	c.JSON(http.StatusOK, gin.H{"code": 0, "status": "ok"})
 }

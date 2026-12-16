@@ -9,11 +9,12 @@ import (
 	"notepad/auth"
 	"notepad/database"
 	"notepad/fnos"
+	"notepad/model"
 )
 
 func setupAuthTest(t *testing.T) {
 	t.Helper()
-	if err := database.Init(filepath.Join(t.TempDir(), "notepad.db"), "1.3.1"); err != nil {
+	if err := database.Init(filepath.Join(t.TempDir(), "notepad.db"), "1.6.3"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { database.DB.Close() })
@@ -29,10 +30,18 @@ func newAuthRouter() *gin.Engine {
 	return r
 }
 
+func testSecurityQuestions() []model.SecurityQuestionInput {
+	return []model.SecurityQuestionInput{
+		{Question: "第一所学校？", Answer: "a1"},
+		{Question: "第一只宠物？", Answer: "a2"},
+		{Question: "出生城市？", Answer: "a3"},
+	}
+}
+
 func TestRequireAuthFallsBackToGatewayIdentity(t *testing.T) {
 	setupAuthTest(t)
 	identity := fnos.Identity{UserID: 3001, Username: "nas-user"}
-	if _, _, err := fnos.Bind(identity, "register", "walker", "pw"); err != nil {
+	if _, _, err := fnos.Bind(identity, "register", "walker", "pw", testSecurityQuestions()); err != nil {
 		t.Fatal(err)
 	}
 	r := newAuthRouter()
@@ -87,7 +96,7 @@ func TestRequireAuthFallsBackToGatewayIdentity(t *testing.T) {
 func TestRequireAuthAcceptsAppTokenHeader(t *testing.T) {
 	setupAuthTest(t)
 	identity := fnos.Identity{UserID: 3002, Username: "webview-user"}
-	if _, _, err := fnos.Bind(identity, "register", "webview", "pw"); err != nil {
+	if _, _, err := fnos.Bind(identity, "register", "webview", "pw", testSecurityQuestions()); err != nil {
 		t.Fatal(err)
 	}
 	_, token, err := fnos.Login(identity)

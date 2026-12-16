@@ -23,8 +23,11 @@ import (
 
 var appVersion = "dev"
 
-func StartServer(port int, dataDir, webDir, uploadDir, shareDirs string, fnOSApp bool, gatewaySocket, gatewayPrefix string) {
+func StartServer(port int, dataDir, webDir, uploadDir, shareDirs string, fnOSApp bool, gatewaySocket, gatewayPrefix, gatewayWebDir string) {
 	cfg := config.Load(port, dataDir, webDir, uploadDir, shareDirs)
+	if gatewayWebDir != "" {
+		cfg.GatewayWebDir = gatewayWebDir
+	}
 
 	if err := logger.Init(cfg.LogDir()); err != nil {
 		fmt.Printf("Failed to initialize logger: %v\n", err)
@@ -53,7 +56,14 @@ func StartServer(port int, dataDir, webDir, uploadDir, shareDirs string, fnOSApp
 
 	gin.SetMode(gin.ReleaseMode)
 	fnOSConfig := fnos.Config{Enabled: fnOSApp, Socket: gatewaySocket, Prefix: gatewayPrefix}
-	r := router.Setup(uploadPath, cfg.WebDir, fnOSConfig)
+	directCfg := fnOSConfig
+	directCfg.Enabled = false
+	directCfg.Prefix = ""
+	directRouter := router.Setup(uploadPath, cfg.WebDir, directCfg)
+	var gatewayRouter *gin.Engine
+	if fnOSConfig.Enabled {
+		gatewayRouter = router.Setup(uploadPath, cfg.GatewayWebDir, fnOSConfig)
+	}
 	fmt.Printf("记事本已启动，访问地址：http://0.0.0.0:%d\n", cfg.Port)
 	listeners, err := fnos.Listen(fmt.Sprintf(":%d", cfg.Port), fnOSConfig)
 	if err != nil {
@@ -69,16 +79,11 @@ func StartServer(port int, dataDir, webDir, uploadDir, shareDirs string, fnOSApp
 
 	servers := make([]*http.Server, 0, len(listeners))
 	for _, listener := range listeners {
-		handler := http.Handler(r)
-		if fnOSConfig.Enabled && !listener.TrustedGateway {
-			gatewayURL := strings.TrimSuffix(fnOSConfig.Prefix, "/") + "/"
-			handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				if req.URL.Path == "/" {
-					http.Redirect(w, req, gatewayURL, http.StatusTemporaryRedirect)
-					return
-				}
-				r.ServeHTTP(w, req)
-			})
+		var handler http.Handler = directRouter
+		if listener.TrustedGateway {
+			handler = gatewayRouter
+		} else {
+			handler = stripGatewayHeaders(directRouter)
 		}
 		server := fnos.NewHTTPServer(handler, listener.TrustedGateway)
 		servers = append(servers, server)
@@ -99,6 +104,18 @@ func StartServer(port int, dataDir, webDir, uploadDir, shareDirs string, fnOSApp
 			logger.Error("Server shutdown: %v", err)
 		}
 	}
+}
+
+// stripGatewayHeaders 删除直连请求携带的所有飞牛网关头，杜绝伪造身份。
+func stripGatewayHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for name := range r.Header {
+			if strings.HasPrefix(strings.ToLower(name), "x-trim-") {
+				r.Header.Del(name)
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func SetVersionInfo(version, buildTime, gitCommit string) {

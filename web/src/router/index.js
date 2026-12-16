@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { checkSetupRequired } from '@/utils/setupStatus'
+import { homePathFor, readHomePage } from '@/stores/preferences-storage'
 
 const routes = [
   {
@@ -30,7 +31,16 @@ const routes = [
     children: [
       {
         path: '',
-        name: 'Notes',
+        // 根路径按个人偏好进入「全部笔记」（默认）或「写作工作台」。
+        // 旧版带 note_id 的链接仍可直接打开对应笔记。
+        redirect: to => {
+          if (to.query.note_id) return { path: '/workspace', query: to.query }
+          return { path: homePathFor(readHomePage(localStorage)), query: to.query }
+        }
+      },
+      {
+        path: 'workspace',
+        name: 'Workspace',
         component: () => import('@/views/NotesView.vue')
       },
       {

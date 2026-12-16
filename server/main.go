@@ -30,7 +30,8 @@ func main() {
 	fnOSApp := flag.Bool("fnos-app", false, "以飞牛 fnOS 统一网关应用模式运行")
 	gatewaySocket := flag.String("gateway-socket", "", "飞牛统一网关 Unix Socket 路径")
 	gatewayPrefix := flag.String("gateway-prefix", "/app/techfunway-notepad", "飞牛统一网关路径前缀")
+	gatewayWebDir := flag.String("gateway-web-dir", "", "飞牛网关前缀版前端目录（默认与 web-dir 相同）")
 	flag.Parse()
 
-	cmd.StartServer(*port, *dataDir, *webDir, *uploadDir, *shareDirs, *fnOSApp, *gatewaySocket, *gatewayPrefix)
+	cmd.StartServer(*port, *dataDir, *webDir, *uploadDir, *shareDirs, *fnOSApp, *gatewaySocket, *gatewayPrefix, *gatewayWebDir)
 }

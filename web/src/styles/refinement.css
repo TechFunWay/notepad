@@ -1838,7 +1838,6 @@
   }
 
   #app .view-pin-btn,
-  #app .reader-export-action,
   #app .recent-note-pin-btn {
     flex: 0 0 auto;
     color: var(--primary-color);
@@ -1854,11 +1853,6 @@
     width: auto;
   }
 
-  #app .sidebar-export-btn {
-    height: 44px;
-    padding: 0 12px;
-  }
-
   #app .view-export-btn,
   #app .editor-export-btn {
     flex: 0 0 auto;
@@ -1867,37 +1861,6 @@
     padding: 0 8px;
     color: var(--primary-color);
     font-size: 12px;
-  }
-
-  #app .note-export-btn {
-    position: relative;
-    flex: 0 0 auto;
-    width: 32px;
-    min-width: 32px;
-    height: 32px;
-    min-height: 32px;
-    margin-left: auto;
-    padding: 0;
-    color: var(--primary-color);
-    font-size: 12px;
-  }
-
-  #app .note-export-wrap {
-    display: inline-flex;
-    flex: 0 0 auto;
-    margin-left: auto;
-  }
-
-  #app .note-export-btn::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
-  }
-
-  #app .note-list .note-export-btn {
-    width: auto;
-    min-width: 52px;
-    padding: 0 6px;
   }
 
   #app .recent-note-pin-btn {

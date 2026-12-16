@@ -39,9 +39,12 @@ echo "  仅构建飞牛 fnOS 安装包 v${VERSION}"
 echo "============================================"
 
 echo "📦 构建飞牛前端..."
-VITE_FNOS_APP=true npm --prefix web run build -- --base="/app/${APP_NAME}/"
+VITE_FNOS_APP=false VITE_BASE_PATH="/" npm --prefix web run build
+cp -R web/dist "${WORK_DIR}/direct-web"
+VITE_FNOS_APP=true VITE_BASE_PATH="/app/${APP_NAME}/" npm --prefix web run build
+cp -R web/dist "${WORK_DIR}/gateway-web"
 rm -rf server/static/dist
-cp -R web/dist server/static/dist
+cp -R "${WORK_DIR}/direct-web" server/static/dist
 
 build_fnpack() {
     local arch=$1 platform=$2 label=$3
@@ -61,7 +64,9 @@ build_fnpack() {
     mkdir -p "$package_dir/app/server" "$package_dir/app/www"
     cp "$binary" "$package_dir/app/server/notepad"
     chmod +x "$package_dir/app/server/notepad"
-    cp -R web/dist/. "$package_dir/app/www/"
+    cp -R "${WORK_DIR}/direct-web/." "$package_dir/app/www/"
+    mkdir -p "$package_dir/app/ui"
+    cp -R "${WORK_DIR}/gateway-web/." "$package_dir/app/ui/"
     sed -e "s/^version.*/version               = ${VERSION#v}/" \
         -e "s/^platform.*/platform              = ${platform}/" \
         "$package_dir/manifest" > "$package_dir/manifest.tmp"

@@ -77,7 +77,7 @@ func Login(identity Identity) (*model.User, string, error) {
 	return user, token, err
 }
 
-func Bind(identity Identity, mode, username, password string) (*model.User, string, error) {
+func Bind(identity Identity, mode, username, password string, securityQuestions []model.SecurityQuestionInput) (*model.User, string, error) {
 	tx, err := database.DB.Begin()
 	if err != nil {
 		return nil, "", err
@@ -118,6 +118,10 @@ func Bind(identity Identity, mode, username, password string) (*model.User, stri
 		user.CreatedAt = time.Now()
 		user.UpdatedAt = user.CreatedAt
 	case "register":
+		normalizedQuestions, err := model.NormalizeSecurityQuestions(securityQuestions)
+		if err != nil {
+			return nil, "", err
+		}
 		if err := tx.QueryRow("SELECT COUNT(*) FROM users").Scan(&count); err != nil {
 			return nil, "", err
 		}
@@ -151,6 +155,15 @@ func Bind(identity Identity, mode, username, password string) (*model.User, stri
 		user.Role = role
 		user.CreatedAt = time.Now()
 		user.UpdatedAt = user.CreatedAt
+		firstQuestion, firstAnswerHash, err := model.InsertSecurityQuestionsTx(tx, user.ID, normalizedQuestions)
+		if err != nil {
+			return nil, "", err
+		}
+		if _, err := tx.Exec("UPDATE users SET security_question = ?, security_answer_hash = ? WHERE id = ?",
+			firstQuestion, firstAnswerHash, user.ID); err != nil {
+			return nil, "", err
+		}
+		user.SecurityQuestion = firstQuestion
 	case "bind":
 		var stored string
 		err := tx.QueryRow("SELECT id, username, password_hash, security_question, role, created_at, updated_at FROM users WHERE username = ?", username).
@@ -184,7 +197,7 @@ func RegisterRoutes(group *gin.RouterGroup) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"fnos_user_id": identity.UserID,
+			"fnos_user_id":  identity.UserID,
 			"fnos_username": identity.Username,
 			"is_admin":      identity.IsAdmin,
 		})
@@ -216,15 +229,16 @@ func RegisterRoutes(group *gin.RouterGroup) {
 		// 绑定流程同样把会话交还给网关，先清账密会话 cookie。
 		session.Clear(c)
 		var req struct {
-			Mode     string `json:"mode"`
-			Username string `json:"username"`
-			Password string `json:"password"`
+			Mode              string                        `json:"mode"`
+			Username          string                        `json:"username"`
+			Password          string                        `json:"password"`
+			SecurityQuestions []model.SecurityQuestionInput `json:"security_questions"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil || req.Mode == "" || (req.Mode != "nas_register" && (req.Username == "" || req.Password == "")) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "请输入应用账号和密码"})
 			return
 		}
-		user, token, err := Bind(identity, req.Mode, req.Username, req.Password)
+		user, token, err := Bind(identity, req.Mode, req.Username, req.Password, req.SecurityQuestions)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return

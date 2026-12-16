@@ -104,45 +104,45 @@
             <el-icon :size="40" class="panel-icon"><QuestionFilled /></el-icon>
             <div>
               <h3>安全问题</h3>
-              <p>设置用于找回密码的安全问题和答案</p>
+              <p>设置用于找回密码的三组安全问题和答案，找回密码需要三组全部答对</p>
             </div>
           </div>
-          <el-form :model="securityForm" class="form-wrapper" @submit.prevent>
-            <div class="form-group">
-              <label class="group-label">安全问题</label>
-              <div class="input-box">
-                <el-icon class="input-box-icon"><QuestionFilled /></el-icon>
-                <el-input 
-                  v-model="securityForm.question" 
-                  placeholder="例如：您第一所学校的名称？"
-                  @keyup.enter="focusAnswer"
-                />
-              </div>
+          <el-form :model="securityForm" class="form-wrapper security-form" @submit.prevent>
+            <div v-if="securityLoaded && securityLoadedCount < SECURITY_QUESTION_COUNT" class="security-incomplete">
+              当前只设置了 {{ securityLoadedCount }} 组安全问题，请补全三组，避免忘记密码时无法找回。
             </div>
-            <div class="form-group">
-              <label class="group-label">安全答案</label>
-              <div class="input-box">
-                <el-icon class="input-box-icon"><Key /></el-icon>
-                <el-input 
-                  v-model="securityForm.answer" 
-                  type="password" 
-                  placeholder="请输入安全答案"
-                  show-password
-                  @keyup.enter="focusConfirmAnswer"
-                />
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="group-label">确认答案</label>
-              <div class="input-box">
-                <el-icon class="input-box-icon"><Key /></el-icon>
-                <el-input 
-                  v-model="securityForm.confirm_answer" 
-                  type="password" 
-                  placeholder="请再次输入安全答案"
-                  show-password
-                  @keyup.enter="handleSecurityChange"
-                />
+            <div class="security-question-list">
+              <div v-for="(item, index) in securityForm" :key="index" class="security-question-group">
+                <div class="security-question-status">
+                  <span class="security-question-number">{{ index + 1 }}</span>
+                  <span class="security-question-title">第 {{ index + 1 }} 组安全问题</span>
+                </div>
+                <div class="form-group">
+                  <label class="group-label" :for="`profile-security-question-${index}`">安全问题</label>
+                  <div class="input-box">
+                    <el-icon class="input-box-icon"><QuestionFilled /></el-icon>
+                    <el-input
+                      :id="`profile-security-question-${index}`"
+                      v-model="item.question"
+                      placeholder="例如：您第一所学校的名称？"
+                      @keyup.enter="focusSecurityAnswerInput(index)"
+                    />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="group-label" :for="`profile-security-answer-${index}`">安全答案</label>
+                  <div class="input-box">
+                    <el-icon class="input-box-icon"><Key /></el-icon>
+                    <el-input
+                      :id="`profile-security-answer-${index}`"
+                      v-model="item.answer"
+                      type="password"
+                      placeholder="请输入安全答案"
+                      show-password
+                      @keyup.enter="handleSecurityAnswerEnter(index)"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
             <el-button 
@@ -151,7 +151,7 @@
               :loading="securityLoading" 
               @click="handleSecurityChange"
             >
-              确认修改
+              保存三组安全问题
             </el-button>
           </el-form>
         </div>
@@ -161,18 +161,30 @@
             <el-icon :size="40" class="panel-icon"><Setting /></el-icon>
             <div>
               <h3>偏好设置</h3>
-              <p>控制笔记列表的点击行为</p>
+              <p>控制默认首页与点击笔记的行为</p>
             </div>
           </div>
-          <div class="preference-row">
-            <div>
-              <strong>点击笔记后直接编辑</strong>
-              <p>开启后，写作页和笔记页都会直接进入编辑并自动保存；关闭后先进入阅读预览。</p>
+          <div class="preference-list">
+            <div class="preference-row">
+              <div>
+                <strong>默认进入「全部笔记」</strong>
+                <p>登录后先打开全部笔记；关闭后进入写作工作台，随时可从侧栏切换。</p>
+              </div>
+              <el-switch
+                :model-value="preferences.homePage === HOME_PAGE_NOTES"
+                @change="handleHomePageChange"
+              />
             </div>
-            <el-switch
-              :model-value="preferences.directEditOnOpen"
-              @change="preferences.setDirectEditOnOpen"
-            />
+            <div class="preference-row">
+              <div>
+                <strong>点击笔记后直接编辑</strong>
+                <p>默认关闭时先进入阅读预览，避免点开误改；开启后直接进入编辑并自动保存。</p>
+              </div>
+              <el-switch
+                :model-value="preferences.directEditOnOpen"
+                @change="preferences.setDirectEditOnOpen"
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -191,21 +203,27 @@
 </template>
 
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { changePassword, updateSecurityQuestion } from '../api/auth'
+import { changePassword, getSecurityQuestion, updateSecurityQuestion } from '../api/auth'
 import { message } from '@/utils/message'
 import { useAuthStore } from '@/stores/auth'
 import { useTheme } from '@/composables/useTheme'
 import { Lock, Key, QuestionFilled, UserFilled, Moon, Sunny, SwitchButton, Setting } from '@element-plus/icons-vue'
 import { md5 } from '@/utils/crypto'
 import { usePreferencesStore } from '@/stores/preferences'
+import { HOME_PAGE_NOTES, HOME_PAGE_WORKSPACE } from '@/stores/preferences-storage'
+import { SECURITY_QUESTION_COUNT, buildSecurityQuestionPayload, emptySecurityQuestions, securityQuestionForm, securityQuestionsFromResponse, validateSecurityQuestionForm } from '@/utils/securityQuestions'
 
 const activeTab = ref('password')
 const router = useRouter()
 const auth = useAuthStore()
 const { isDark, toggleTheme } = useTheme()
 const preferences = usePreferencesStore()
+
+function handleHomePageChange(enabled) {
+  preferences.setHomePage(enabled ? HOME_PAGE_NOTES : HOME_PAGE_WORKSPACE)
+}
 
 async function handleLogout() {
   const confirmed = await message.confirm('确定要退出登录吗？', {
@@ -227,11 +245,9 @@ const passwordForm = ref({
 })
 
 const securityLoading = ref(false)
-const securityForm = ref({
-  question: '',
-  answer: '',
-  confirm_answer: ''
-})
+const securityForm = ref(emptySecurityQuestions())
+const securityLoaded = ref(false)
+const securityLoadedCount = ref(0)
 
 async function focusNewPassword() {
   await nextTick()
@@ -243,24 +259,6 @@ async function focusNewPassword() {
 }
 
 async function focusConfirmPassword() {
-  await nextTick()
-  const inputs = document.querySelectorAll('.input-box')
-  if (inputs[2]) {
-    const input = inputs[2].querySelector('input')
-    input?.focus()
-  }
-}
-
-async function focusAnswer() {
-  await nextTick()
-  const inputs = document.querySelectorAll('.input-box')
-  if (inputs[1]) {
-    const input = inputs[1].querySelector('input')
-    input?.focus()
-  }
-}
-
-async function focusConfirmAnswer() {
   await nextTick()
   const inputs = document.querySelectorAll('.input-box')
   if (inputs[2]) {
@@ -297,23 +295,52 @@ async function handlePasswordChange() {
   }
 }
 
-async function handleSecurityChange() {
-  if (!securityForm.value.question || !securityForm.value.answer || !securityForm.value.confirm_answer) {
-    message.warning('请填写完整安全问题信息')
-    return
+async function loadSecurityQuestions() {
+  if (!auth.user?.username) return
+  try {
+    const { data } = await getSecurityQuestion(auth.user.username)
+    const questions = securityQuestionsFromResponse(data)
+    securityForm.value = securityQuestionForm(questions)
+    securityLoadedCount.value = questions.length
+    securityLoaded.value = true
+  } catch (e) {
+    message.error(e.response?.data?.error || '加载安全问题失败')
   }
-  if (securityForm.value.answer !== securityForm.value.confirm_answer) {
-    message.warning('两次输入的安全答案不一致')
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'security') loadSecurityQuestions()
+})
+
+async function focusSecurityAnswerInput(index) {
+  await nextTick()
+  document.getElementById(`profile-security-answer-${index}`)?.focus()
+}
+
+async function handleSecurityAnswerEnter(index) {
+  if (index < securityForm.value.length - 1) {
+    await nextTick()
+    document.getElementById(`profile-security-question-${index + 1}`)?.focus()
+  } else {
+    await handleSecurityChange()
+  }
+}
+
+async function handleSecurityChange() {
+  const validation = validateSecurityQuestionForm(securityForm.value)
+  if (validation) {
+    message.warning(validation)
     return
   }
   securityLoading.value = true
   try {
     await updateSecurityQuestion({
-      security_question: securityForm.value.question,
-      security_answer: md5(securityForm.value.answer)
+      security_questions: buildSecurityQuestionPayload(securityForm.value)
     })
     message.success('安全问题修改成功')
-    securityForm.value = { question: '', answer: '', confirm_answer: '' }
+    securityLoaded.value = true
+    securityLoadedCount.value = SECURITY_QUESTION_COUNT
+    securityForm.value = securityForm.value.map(item => ({ question: item.question.trim(), answer: '' }))
   } catch (e) {
     message.error(e.response?.data?.error || '安全问题修改失败')
   } finally {
@@ -510,6 +537,12 @@ async function handleSecurityChange() {
   background: var(--bg-primary);
 }
 
+.preference-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .preference-row strong {
   font-size: 14px;
 }
@@ -517,6 +550,56 @@ async function handleSecurityChange() {
 .preference-row p {
   margin: 6px 0 0;
   color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.security-question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.security-question-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+}
+
+.security-question-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.security-question-number {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.security-question-title {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.security-incomplete {
+  padding: 10px 12px;
+  border: 1px solid #f3c98b;
+  border-radius: 10px;
+  background: #fff8eb;
+  color: #8a5300;
   font-size: 12px;
   line-height: 1.6;
 }
